@@ -1,267 +1,248 @@
-'''
-model_comparison_all.py
+"""
+Exploratory benchmark of ALL 60 composite lineshape models in MODELS
+(5 signals x 6 backgrounds x 2 step) on the 511 keV photopeak.
 
-Fit the 511 keV peak of every spectrum with EVERY model in MODELS
-(all signals × all backgrounds × step on/off), and produce:
+Uses the same dataset configuration (_config.py), physical mode (`peak_position()`),
+and fit validity / resolution selection as the nominal pipeline.
+"""
 
-    - full table (model × file) of D/ndof and R
-    - median D/ndof per model (horizontal bar, sorted)
-    - heatmap D/ndof (model × file) — most informative view
-    - R spread per file across all models
-
-This is an EXPLORATORY script: it includes ALL models, even physically
-implausible ones (flat, poly3, exppoly2) and step variants that may not
-be needed. For the systematic uncertainty in the report, restrict to
-the plausible list (see systematics_study.py).
-
-Expected runtime: 60 models × 11 files × ~0.3-1 s = 3-10 minutes.
-
-Workflow
---------
-    $ uv run model_comparison_all.py
-'''
-
+import argparse
+from pathlib import Path
+import sys
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _config import DEFAULT_SCINT, SCINT_CONFIG, get_context
 from lab_compton.config import parse_filename
 from lab_compton.maestro_reader import read_dir
-from lab_compton.spectrum_fit import fit_peak, _find_peak_window, MODELS
+from lab_compton.models import MODELS
+from lab_compton.peak_finder import find_peak_candidates
+from lab_compton.spectrum_fit import fit_peak
 
-
-# =========================================================================
-# CONFIG
-# =========================================================================
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR     = PROJECT_ROOT / "data" / "Optimization" / "Scintillator1" / "Spe"
-TAB_DIR      = PROJECT_ROOT / "results" / "tables" / "optimization"
-FIG_DIR      = PROJECT_ROOT / "results" / "figures" / "optimization"
-
-TAB_DIR.mkdir(parents=True, exist_ok=True)
-FIG_DIR.mkdir(parents=True, exist_ok=True)
-
-# ALL models from the registry (5 signals × 6 backgrounds × 2 step = 60)
 MODELS_TO_TRY = tuple(MODELS.keys())
-
-# 511 keV selection
-R_MIN_511 = 0.055
-R_MAX_511 = 0.100
-D_NDOF_MAX = 5.0        # very permissive: keep almost everything
-MIN_CHANNEL = 50
-
-FIG_FORMAT = "pdf"
 SAVE_KW = dict(bbox_inches="tight", dpi=200)
-VERBOSE_FITS = False    # True to print each fit
 
 
-# =========================================================================
-# Fit every model on every spectrum (same window per file)
-# =========================================================================
-def fit_all_combinations():
-    spectra = read_dir(DATA_DIR, pattern="*.Spe")
+def fit_all_combinations(ctx: dict, verbose_fits: bool = False) -> pd.DataFrame:
+    cfg = ctx["cfg"]
+    spectra = read_dir(ctx["data_dir"], pattern="*.Spe")
+    exclude_set = set(cfg["exclude"])
+    r_lo, r_hi = cfg["r_range"]
+    ch0 = cfg["zero_channel"]
+    ch0_err = cfg["zero_channel_err"]
+
     print(f"Found {len(spectra)} spectra, {len(MODELS_TO_TRY)} models")
-    print(f"Total fits: {len(spectra) * len(MODELS_TO_TRY)}")
 
     rows = []
     for name, s in spectra.items():
-        key =  parse_filename(name)
+        if name in exclude_set or "bkg" in name.lower():
+            continue
+
+        key = parse_filename(name)
         if key is None:
-            print(f"[skip] {name}: unparseable")
+            print(f"[skip] {name}: unparseable filename")
             continue
         V, G, S = key
 
-        w, found, fwhm_est = _find_peak_window(
-            s, mu_ref=None, min_channel=MIN_CHANNEL, fit_half_fwhm=2.5,
-        )
-        if not found:
-            print(f"[skip] {name}: no peak found")
+        dead_pct = 100.0 * (1.0 - s.live / s.real) if (s.real and s.real > 0) else np.nan
+        if cfg["dead_max"] is not None and np.isfinite(dead_pct) and dead_pct > cfg["dead_max"]:
+            print(f"[skip] {name}: dead time {dead_pct:.1f}% > {cfg['dead_max']}%")
             continue
 
-        print(f"\n{name}  (V={V}, G={G}, S={S})  window={w}")
+        cands = find_peak_candidates(
+            s,
+            mu_ref=cfg["mu_target"],
+            min_channel=cfg["min_channel"],
+            fit_half_fwhm=2.5,
+            r_range=cfg["r_range"],
+            zero_channel=ch0,
+        )
+        if not cands:
+            print(f"[skip] {name}: no peak candidate found")
+            continue
+
+        w = cands[0]["window"]
+        print(f"\n{name}  (V={V}, G={G:g}, S={S:g})  window={w}")
 
         for model in MODELS_TO_TRY:
             try:
                 fit = fit_peak(s.channels, s.counts, window=w, model=model)
             except Exception as e:
-                if VERBOSE_FITS:
+                if verbose_fits:
                     print(f"  [{model:24s}] FAIL: {e}")
                 continue
 
-            R, R_err = fit.peak_resolution(zero_channel=0.0)
-            d_ndof = fit.deviance / fit.ndof
-
-            # Keep only 511 keV (R in range); keep all D/ndof for exploration
-            if not (R_MIN_511 < R < R_MAX_511):
-                if VERBOSE_FITS:
-                    print(f"  [{model:24s}] R={100*R:.2f}%  [not 511]")
+            if not fit.valid or fit.ndof <= 0:
                 continue
 
-            mu, mu_err = fit.centroid()
+            R, R_err = fit.peak_resolution(zero_channel=ch0, zero_channel_err=ch0_err)
+            if not np.isfinite(R) or not (r_lo <= R <= r_hi):
+                continue
+
+            d_ndof = fit.deviance / fit.ndof
+            x_pk, x_pk_err = fit.peak_position()
+
             rows.append({
-                "name": name, "V": V, "G": G, "S": S,
+                "name": name,
+                "V": V,
+                "G": G,
+                "S": S,
                 "model": model,
-                "mu": mu, "mu_err": mu_err,
-                "R": R, "R_err": R_err,
-                "deviance": fit.deviance, "ndof": fit.ndof,
+                "mu": x_pk,
+                "mu_err": x_pk_err,
+                "R": R,
+                "R_err": R_err,
+                "deviance": fit.deviance,
+                "ndof": fit.ndof,
                 "D_ndof": d_ndof,
                 "valid": fit.valid,
             })
-            if VERBOSE_FITS:
-                print(f"  [{model:24s}] D/ndof={d_ndof:.2f}  R={100*R:.3f}%")
+            if verbose_fits:
+                print(f"  [{model:24s}] D/ndof={d_ndof:.2f}  R={100 * R:.3f}%")
 
     return pd.DataFrame(rows)
 
 
-# =========================================================================
-# Summary
-# =========================================================================
-def print_summary(df):
-    print("\n" + "="*80)
-    print("SUMMARY")
-    print("="*80)
+def print_summary(df: pd.DataFrame) -> pd.DataFrame:
+    print("\n" + "=" * 80)
+    print("MODEL COMPARISON SUMMARY")
+    print("=" * 80)
 
-    n_files  = df["name"].nunique()
+    n_files = df["name"].nunique()
     n_models = df["model"].nunique()
-    print(f"\n{n_files} files, {n_models} models with valid 511 keV fit")
-    print(f"Total rows: {len(df)}")
+    print(f"\n{n_files} files, {n_models} models with valid 511 keV fit (total rows: {len(df)})")
 
-    # How many models per file
-    counts = df.groupby("name")["model"].nunique()
-    print("\nModels with valid 511 keV fit, per file:")
-    for name, n in counts.items():
-        print(f"  {name:22s}: {n:3d} models")
-
-    # Median D/ndof per model
     print("\n=== Median D/ndof per model (sorted) ===")
-    med = df.groupby("model")["D_ndof"].agg(["median", "min", "max", "count"])
-    med = med.sort_values("median")
+    med = df.groupby("model")["D_ndof"].agg(["median", "min", "max", "count"]).sort_values("median")
     print(med.round(3).to_string())
 
-    # Median R per model
     print("\n=== Median R (%) and std per model ===")
     med_r = df.groupby("model")["R"].agg(["median", "std", "count"]).copy()
-    med_r["median"] *= 100
-    med_r["std"] *= 100
+    med_r["median"] *= 100.0
+    med_r["std"] *= 100.0
     med_r.columns = ["median_%", "std_%", "count"]
-    print(med_r.round(3).to_string())
+    print(med_r.loc[med.index].round(3).to_string())
 
-    # Best model per file
     print("\n=== Best model per file (lowest D/ndof) ===")
     best = df.loc[df.groupby("name")["D_ndof"].idxmin()]
     for _, r in best.iterrows():
-        print(f"  {r['name']:22s}  best: {r['model']:24s}  "
-              f"D/ndof={r['D_ndof']:.3f}  R={100*r['R']:.3f}%")
+        print(
+            f"  {r['name']:24s}  best: {r['model']:24s}  "
+            f"D/ndof={r['D_ndof']:.3f}  R={100 * r['R']:.3f}%"
+        )
 
-    # R spread per file
-    print("\n=== R spread per file (max-min)/2 across ALL models ===")
-    spread = df.groupby("name").agg(
-        R_mean=("R", "mean"),
-        R_spread=("R", lambda s: (s.max() - s.min())/2 if len(s) > 1 else np.nan),
-        n_models=("R", "count"),
-    ).reset_index()
-    spread["R_mean_pct"]   = spread["R_mean"] * 100
-    spread["R_spread_pct"] = spread["R_spread"] * 100
-    spread["rel_%"] = (spread["R_spread"] / spread["R_mean"]) * 100
-    print(spread[["name", "R_mean_pct", "R_spread_pct", "rel_%", "n_models"]]
-          .to_string(index=False))
+    spread = (
+        df.groupby("name")
+        .agg(
+            R_mean=("R", "mean"),
+            R_spread=("R", lambda s: (s.max() - s.min()) / 2.0 if len(s) > 1 else np.nan),
+            n_models=("R", "count"),
+        )
+        .reset_index()
+    )
+    spread["R_mean_pct"] = spread["R_mean"] * 100.0
+    spread["R_spread_pct"] = spread["R_spread"] * 100.0
+    spread["rel_%"] = (spread["R_spread"] / spread["R_mean"]) * 100.0
 
-    print(f"\nMedian R_spread: {spread['R_spread_pct'].median():.4f}% "
-          f"(relative: {spread['rel_%'].median():.3f}%)")
-
+    print("\n=== R spread per file (max-min)/2 across all valid models ===")
+    print(spread[["name", "R_mean_pct", "R_spread_pct", "rel_%", "n_models"]].to_string(index=False))
+    print(
+        f"\nMedian R_spread: {spread['R_spread_pct'].median():.4f}% "
+        f"(relative: {spread['rel_%'].median():.3f}%)"
+    )
     return spread
 
 
-# =========================================================================
-# Plots
-# =========================================================================
-def make_plots(df, spread):
-    # --- 1. Median D/ndof bar chart (all models, sorted) ---
+def make_plots(df: pd.DataFrame, spread: pd.DataFrame, fig_dir: Path, show: bool = True):
+    # 1. Median D/ndof horizontal bar chart
     med = df.groupby("model")["D_ndof"].median().sort_values()
     n = len(med)
 
-    fig, ax = plt.subplots(figsize=(8, max(4, 0.22 * n + 2)))
+    fig, ax = plt.subplots(figsize=(8.5, max(4, 0.22 * n + 2)))
     y = np.arange(n)
-    colors = ["green" if v < 1.1 else ("orange" if v < 1.5 else "red")
-              for v in med.values]
-    ax.barh(y, med.values, color=colors, alpha=0.7)
+    colors = ["green" if v < 1.1 else ("orange" if v < 1.5 else "red") for v in med.values]
+    ax.barh(y, med.values, color=colors, alpha=0.75)
     ax.set_yticks(y)
     ax.set_yticklabels(med.index, fontsize=7)
     ax.axvline(1.0, color="black", ls="--", alpha=0.5, label="D/ndof = 1")
-    ax.set_xlabel("median D/ndof")
-    ax.set_title("Median D/ndof per model (sorted, all models)")
+    ax.set_xlabel("Median D/ndof")
+    ax.set_title("Median D/ndof per model (sorted)")
     ax.legend()
     ax.grid(alpha=0.3, axis="x")
     fig.tight_layout()
-    fig.savefig(FIG_DIR / f"model_comparison_D_ndof_median.{FIG_FORMAT}", **SAVE_KW)
-    plt.show()
+    fig.savefig(fig_dir / "model_comparison_D_ndof_median.pdf", **SAVE_KW)
 
-    # --- 2. Heatmap: D/ndof per (model, file) ---
-    pv = df.pivot_table(index="model", columns="name", values="D_ndof",
-                        aggfunc="mean")
-    pv = pv.loc[med.index]   # sort rows by median D/ndof
-
-    fig, ax = plt.subplots(figsize=(max(8, 0.9 * len(pv.columns) + 3),
-                                     max(6, 0.22 * len(pv.index) + 2)))
-    im = ax.imshow(pv.values, aspect="auto", cmap="RdYlGn_r",
-                   vmin=0.8, vmax=2.0)
-
-    ax.set_yticks(np.arange(len(pv.index)))
-    ax.set_yticklabels(pv.index, fontsize=6)
-    ax.set_xticks(np.arange(len(pv.columns)))
-    ax.set_xticklabels(pv.columns, rotation=45, ha="right", fontsize=7)
+    # 2. Heatmap D/ndof per (model, file)
+    pv = df.pivot_table(index="model", columns="name", values="D_ndof", aggfunc="mean").loc[med.index]
+    fig2, ax2 = plt.subplots(
+        figsize=(max(8, 0.9 * len(pv.columns) + 3), max(6, 0.22 * len(pv.index) + 2))
+    )
+    im = ax2.imshow(pv.values, aspect="auto", cmap="RdYlGn_r", vmin=0.8, vmax=2.0)
+    ax2.set_yticks(np.arange(len(pv.index)))
+    ax2.set_yticklabels(pv.index, fontsize=6)
+    ax2.set_xticks(np.arange(len(pv.columns)))
+    ax2.set_xticklabels(pv.columns, rotation=45, ha="right", fontsize=7)
 
     for i in range(pv.shape[0]):
         for j in range(pv.shape[1]):
             v = pv.values[i, j]
             if np.isfinite(v):
-                ax.text(j, i, f"{v:.1f}", ha="center", va="center", fontsize=5)
+                ax2.text(j, i, f"{v:.1f}", ha="center", va="center", fontsize=5)
 
-    ax.set_title("D/ndof per (model, file) — green better, red worse")
-    fig.colorbar(im, ax=ax, label="D/ndof")
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / f"model_comparison_D_ndof_heatmap.{FIG_FORMAT}", **SAVE_KW)
-    plt.show()
+    ax2.set_title("D/ndof per (model, file)")
+    fig2.colorbar(im, ax=ax2, label="D/ndof")
+    fig2.tight_layout()
+    fig2.savefig(fig_dir / "model_comparison_D_ndof_heatmap.pdf", **SAVE_KW)
 
-    # --- 3. R spread per file ---
-    fig, ax = plt.subplots(figsize=(12, 5))
+    # 3. R spread per file
+    fig3, ax3 = plt.subplots(figsize=(12, 4.8))
     x = np.arange(len(spread))
-    ax.bar(x, spread["R_spread_pct"], color="steelblue", label="per-file spread")
-    ax.axhline(spread["R_spread_pct"].median(), color="red", ls="--",
-               label=f"median = {spread['R_spread_pct'].median():.3f}%")
-    ax.set_xticks(x)
-    ax.set_xticklabels(spread["name"], rotation=45, ha="right")
-    ax.set_ylabel("R spread (%) — (max-min)/2 across all models")
-    ax.set_title("Model systematics per file (all 60 models)")
-    ax.legend()
-    ax.grid(alpha=0.3, axis="y")
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / f"model_comparison_R_spread.{FIG_FORMAT}", **SAVE_KW)
-    plt.show()
+    ax3.bar(x, spread["R_spread_pct"], color="steelblue", label="Per-file spread")
+    ax3.axhline(
+        spread["R_spread_pct"].median(), color="red", ls="--",
+        label=f"Median = {spread['R_spread_pct'].median():.3f}%",
+    )
+    ax3.set_xticks(x)
+    ax3.set_xticklabels(spread["name"], rotation=45, ha="right", fontsize=8)
+    ax3.set_ylabel("R spread (%) — (max-min)/2 across all models")
+    ax3.set_title("Exploratory R spread across all 60 models")
+    ax3.legend()
+    ax3.grid(alpha=0.3, axis="y")
+    fig3.tight_layout()
+    fig3.savefig(fig_dir / "model_comparison_R_spread.pdf", **SAVE_KW)
+
+    if show:
+        plt.show()
+    else:
+        plt.close("all")
 
 
-# =========================================================================
-# Main
-# =========================================================================
 def main():
-    print(f"Data dir: {DATA_DIR}")
-    print(f"Models ({len(MODELS_TO_TRY)}): {', '.join(MODELS_TO_TRY)}")
-    print()
+    parser = argparse.ArgumentParser(description="Benchmark all 60 peak models on a dataset.")
+    parser.add_argument("--scint", default=DEFAULT_SCINT, choices=list(SCINT_CONFIG))
+    parser.add_argument("--verbose-fits", action="store_true")
+    parser.add_argument("--no-show", action="store_true")
+    args = parser.parse_args()
 
-    df = fit_all_combinations()
+    ctx = get_context(args.scint)
+    ctx["tables_dir"].mkdir(parents=True, exist_ok=True)
+    ctx["figures_dir"].mkdir(parents=True, exist_ok=True)
 
+    df = fit_all_combinations(ctx, verbose_fits=args.verbose_fits)
     if df.empty:
-        print("\nNo fits succeeded.")
+        print("\nNo valid fits succeeded.")
         return
 
-    df.to_csv(TAB_DIR / "model_comparison_all.csv", index=False)
-    print(f"\nFull table saved to {TAB_DIR / 'model_comparison_all.csv'}")
+    out_all = ctx["tables_dir"] / "model_comparison_all.csv"
+    df.to_csv(out_all, index=False)
+    print(f"\nFull table saved to: {out_all}")
 
     spread = print_summary(df)
-    spread.to_csv(TAB_DIR / "model_comparison_all_R_spread.csv", index=False)
+    spread.to_csv(ctx["tables_dir"] / "model_comparison_all_R_spread.csv", index=False)
 
-    make_plots(df, spread)
+    make_plots(df, spread, ctx["figures_dir"], show=not args.no_show)
 
 
 if __name__ == "__main__":

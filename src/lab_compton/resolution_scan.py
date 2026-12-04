@@ -12,7 +12,7 @@ fit_curve      Fit R(V) ("pmt" or "parabola") to a scan DataFrame
 fit_groups     Fit R(V) for every (G, S) group with both models and return
                (results_dict, summary_df).
 fit_surface    Fit a 2D surface R(G, V) across an independent (G, V) grid.
-best_setting   Extract the optimal setting from a FitResult, group summary
+best_setting   Extract the optimal setting from a ScanFitResult, group summary
                DataFrame, or raw scan DataFrame.
 '''
 
@@ -73,6 +73,7 @@ def _fit_lsq(x, y, y_err, model_fn, p0, limits, *, minos=()):
         float(m.fval),
         ndof,
         minos_out,
+        bool(m.fmin.has_parameters_at_limit)
     )
 
 
@@ -142,13 +143,20 @@ def load_scan(
             if verbose:
                 print(f"[skip] excluded/background: {name}")
             continue
-        key = parse(name)
+            
+        try:
+            key = parse(name)
+            D = parse_detector(name)
+        except ValueError as e:
+            if verbose:
+                print(f"[skip] invalid parameters in '{name}': {e}")
+            continue
         if key is None:
             if verbose:
                 print(f"[skip] unparseable name: {name}")
             continue
+            
         V, G, S = key
-        D = parse_detector(name)
         if (detector is not None and D != detector) or (gain is not None and G != gain) or (shaping is not None and S != shaping):
             continue
 
@@ -227,7 +235,7 @@ def _r_parabola(V, R0, V0, c):
 
 
 @dataclass
-class FitResult:
+class ScanFitResult:
     '''Unified container for 1D R(V) curves and 2D R(G, V) surfaces.'''
     model: str
     values: dict
@@ -237,6 +245,7 @@ class FitResult:
     ndof: int
     data: dict
     minos: dict = field(default_factory=dict)
+    at_limit: bool = False
 
     @property
     def V_data(self):
@@ -279,12 +288,24 @@ class FitResult:
             else:
                 e = float(self.errors.get("V0", np.nan))
                 v_lo, v_hi = -e, e
+	
             in_range = bool(np.isfinite(v_opt) and len(V_arr) > 0 and (V_arr.min() <= v_opt <= V_arr.max()))
+            R_arr = self.data["R"]
+            R_err = self.data["R_err"]
+            w = 1.0 / np.maximum(R_err, 1e-12) ** 2
+            r_bar = float(np.sum(w * R_arr) / np.sum(w))
+            chi2_flat = float(np.sum(w * (R_arr - r_bar) ** 2))
+            delta_chi2 = max(0.0, chi2_flat - float(self.chi2))
+
+            c_val = float(self.values.get("c", 1.0))
+            c_zero = (c_val <= 1e-4) if self.model == "pmt" else (c_val <= 1e-11)
+            flat_plateau = bool(c_zero or (delta_chi2 < 4.0))
             return {
                 "method": self.model, "valid": self.valid,
                 "V_opt": v_opt, "V_err_lo": v_lo, "V_err_hi": v_hi,
                 "R_opt": r_opt, "R_opt_err": r_err,
-                "in_range": in_range, "chi2": self.chi2, "ndof": self.ndof, "n_points": len(V_arr),
+                "in_range": in_range, "flat_plateau": flat_plateau,
+                "chi2": self.chi2, "ndof": self.ndof, "n_points": len(V_arr),
             }
 
         c_v, c_g, c_gv = self.values["c_V"], self.values["c_G"], self.values.get("c_GV", 0.0)
@@ -322,10 +343,10 @@ def _fit_curve_arrays(V, R, R_err, model="pmt"):
     c0 = 0.05 if model == "pmt" else 1e-7
     fn = _r_pmt if model == "pmt" else _r_parabola
     limits = {"R0": (0.0, 0.5), "V0": (0.2 * float(V.min()), 2.0 * float(V.max())), "c": (0.0, None)}
-    vals, errs, valid, chi2, ndof, minos = _fit_lsq(
+    vals, errs, valid, chi2, ndof, minos, at_limit = _fit_lsq(
         V, R, R_err, fn, {"R0": r0, "V0": v0, "c": c0}, limits, minos=("V0", "R0"),
     )
-    return FitResult(model, vals, errs, valid, chi2, ndof, {"V": V, "R": R, "R_err": R_err}, minos)
+    return ScanFitResult(model, vals, errs, valid, chi2, ndof, {"V": V, "R": R, "R_err": R_err}, minos, at_limit)
 
 
 def fit_curve(df, model="pmt", *, min_points=None):
@@ -364,8 +385,12 @@ def fit_groups(df, min_points=4):
             results[(G, S)] = {"pmt": pmt, "parabola": par_fit}
             for tag, cf in (("pmt", pmt), ("par", par_fit)):
                 m = cf.minimum()
-                row.update({f"{tag}_{k}": m[k] for k in ("valid", "V_opt", "V_err_lo", "V_err_hi", "R_opt", "R_opt_err", "chi2", "ndof", "in_range")})
+                row.update({
+                    f"{tag}_{k}": m[k]
+                    for k in ("valid", "V_opt", "V_err_lo", "V_err_hi", "R_opt", "R_opt_err", "chi2", "ndof", "in_range", "flat_plateau")
+                })
         rows.append(row)
+        
     return results, pd.DataFrame(rows)
 
 
@@ -416,8 +441,8 @@ def fit_surface(df, min_points=5, include_cross=False):
             v_arr, lg_arr = xy
             return R_min + c_V * (v_arr - V0) ** 2 + c_G * (lg_arr - logG0) ** 2
 
-    vals, errs, valid, chi2, ndof, _ = _fit_lsq((V, lg), R, R_err, model_fn, p0, limits)
-    return FitResult("gv_surface", vals, errs, valid, chi2, ndof, {"G": G, "V": V, "R": R, "R_err": R_err})
+    vals, errs, valid, chi2, ndof, _, at_limit = _fit_lsq((V, lg), R, R_err, model_fn, p0, limits)
+    return ScanFitResult("gv_surface", vals, errs, valid, chi2, ndof, {"G": G, "V": V, "R": R, "R_err": R_err}, at_limit=at_limit)
 
 
 # =========================================================================
@@ -425,8 +450,8 @@ def fit_surface(df, min_points=5, include_cross=False):
 # =========================================================================
 
 def best_setting(target, method="pmt", *, require_in_range=True, verbose=True):
-    '''Select optimal setting from a FitResult, group summary DataFrame, or raw scan DataFrame.'''
-    if isinstance(target, FitResult):
+    '''Select optimal setting from a ScanFitResult, group summary DataFrame, or raw scan DataFrame.'''
+    if isinstance(target, ScanFitResult):
         m = target.minimum()
         if not m["valid"] or not np.isfinite(m["V_opt"]) or not np.isfinite(m["R_opt"]):
             raise ValueError(f"{m['method']} fit has no valid finite minimum")
@@ -435,6 +460,7 @@ def best_setting(target, method="pmt", *, require_in_range=True, verbose=True):
         out = {
             "method": m["method"], "V": m["V_opt"], "R": m["R_opt"], "R_err": m["R_opt_err"],
             "V_err_lo": m["V_err_lo"], "V_err_hi": m["V_err_hi"],
+            "in_range": m.get("in_range", True), "flat_plateau": m.get("flat_plateau", False),
         }
         if "G_opt" in m:
             out.update({"G": m["G_opt"], "G_err": m["G_err"], "V_err": m["V_err"]})
@@ -462,15 +488,26 @@ def best_setting(target, method="pmt", *, require_in_range=True, verbose=True):
                 "method": method, "G": r["G"], "S": r["S"], "V": float(r[f"{tag}_V_opt"]),
                 "R": float(r[col]), "R_err": float(r[f"{tag}_R_opt_err"]),
                 "V_err_lo": float(r[f"{tag}_V_err_lo"]), "V_err_hi": float(r[f"{tag}_V_err_hi"]),
+                "in_range": bool(r.get(f"{tag}_in_range", True)),
+                "flat_plateau": bool(r.get(f"{tag}_flat_plateau", False)),
             }
         else:
             raise ValueError("method must be 'pmt', 'parabola' ('par'), or 'data'")
     else:
-        raise ValueError("target must be a FitResult or non-empty DataFrame")
+        raise ValueError("target must be a ScanFitResult or non-empty DataFrame")
+        
+    
+
 
     if verbose:
         g_s = f"G={out['G']:.1f} ± {out['G_err']:.1f}, " if np.isfinite(out.get("G_err", np.nan)) else (f"G={out['G']:g}, " if "G" in out else "")
         s_s = f"S={out['S']:g}, " if "S" in out else ""
         v_s = f"{out['V']:.1f} +{out['V_err_hi']:.1f}/-{abs(out['V_err_lo']):.1f} V" if np.isfinite(out["V_err_lo"]) else f"{out['V']:.1f} V"
-        print(f"[best ({out['method']})] {g_s}{s_s}V={v_s}  ->  R = {100*out['R']:.3f} ± {100*out['R_err']:.3f} %")
+        flags = []
+        if not out.get("in_range", True):
+            flags.append("outside range")
+        if out.get("flat_plateau", False):
+            flags.append("flat plateau: V_opt unconstrained")
+        flag_s = f"  [{'; '.join(flags)}]" if flags else ""
+        print(f"[best ({out['method']})] {g_s}{s_s}V={v_s}  ->  R = {100*out['R']:.3f} ± {100*out['R_err']:.3f} %{flag_s}")
     return out

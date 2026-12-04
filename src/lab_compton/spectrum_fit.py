@@ -5,7 +5,7 @@ from iminuit import Minuit
 from iminuit.cost import ExtendedBinnedNLL
 
 import lab_compton.parameters as par
-from lab_compton.models import MODELS, fwhm_from_logpdf
+from lab_compton.models import MODELS, ComptonStep, fwhm_from_logpdf
 
 ### FIT ###
 
@@ -238,6 +238,41 @@ class FitResult:
             np.maximum(self.expected, 1e-12)
         )
         
+    def components(self, n_points=400):
+        '''
+        Evaluate smooth model curves (in counts/channel) on `n_points` across
+        the fit window. Returns a dict with keys:
+        'x', 'total', 'signal', 'background', 'step'.
+        '''
+        m_model = MODELS[self.model]()
+        lo_edge = self.window[0] - 0.5
+        hi_edge = self.window[1] + 0.5
+        x = np.linspace(lo_edge, hi_edge, int(n_points))
+
+        sig_args = [self.values[k] for k in m_model.signal.params]
+        y_sig = np.asarray(m_model.signal.pdf(x, *sig_args), dtype=float)
+
+        bkg_args = [self.values[k] for k in m_model.background.params]
+        y_bkg = np.asarray(
+            m_model.background.pdf(x, *bkg_args, lo_edge, hi_edge), dtype=float
+        )
+
+        if m_model.step:
+            y_step = np.asarray(
+                ComptonStep.pdf(x, self.values["h"], self.values["mu"], self.values["sigma"]),
+                dtype=float,
+            )
+        else:
+            y_step = np.zeros_like(x)
+
+        return {
+            "x": x,
+            "total": y_sig + y_bkg + y_step,
+            "signal": y_sig,
+            "background": y_bkg,
+            "step": y_step,
+        }
+        
     def reduced_deviance(self):
         return self.deviance / self.ndof if self.ndof > 0 else np.nan
 
@@ -255,10 +290,11 @@ class FitResult:
         lo, hi = self.window
         fw, lo_fw, up_fw = self.fwhm_asym()
         n, n_lo, n_up = self.param("n_sig")
-        mu, mu_lo, mu_up = self.param("mu")
+        x_pk, x_pk_err = self.peak_position()
         warn = self.warnings()
+        pk_err_s = f"{x_pk_err:.3f}" if np.isfinite(x_pk_err) else "nan"
         s = (f"[{self.model}] win {lo}-{hi} | "
-             f"mu = {mu:.3f} +{mu_up:.3f}/-{abs(mu_lo):.3f} | "
+             f"peak = {x_pk:.3f} ± {pk_err_s} | "
              f"FWHM = {fw:.3f} +{up_fw:.3f}/-{abs(lo_fw):.3f} ch | "
              f"N = {n:.0f} +{n_up:.0f}/-{abs(n_lo):.0f} | "
              f"D/ndof = {self.deviance:.1f}/{self.ndof} = "

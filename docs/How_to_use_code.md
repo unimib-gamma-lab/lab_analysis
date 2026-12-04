@@ -16,7 +16,7 @@ from lab_compton.config import parse_filename, parse_run, parse_detector, effect
 # Extract (V, G_eff, S) where G_eff = G * (1 + 0.2 * FG)
 V, G_eff, S = parse_filename("D1_HV493_G200_FG1p25_SH0p5.Spe")
 
-# Extract RunConfig(D, V, G, S, FG) with G = coarse gain (also reads FG from .Spe header if missing in filename)
+# Extract RunConfig(D, V, G, S, FG) with G = coarse gain (reads FG from .Spe header if missing in filename)
 cfg = parse_run("D1_HV493_G200_SH0p5.Spe", spe_source="dati/D1_HV493_G200_SH0p5.Spe")
 ```
 
@@ -61,7 +61,7 @@ Keys in the `MODELS` dictionary follow the pattern **`<signal>_<background>[_ste
   * `lin`: linear (`b_left`, `b_right`)
   * `exp`: exponential (`b_left`, `b_right`)
   * `poly2` / `poly3`: degree-2 and degree-3 Bernstein polynomials (`b_left`, `b_c1`, `[b_c2,]`, `b_right`)
-  * `exppoly2`: \exp(\text{quadratic}) (`b_left`, `b_mid`, `b_right`)
+  * `exppoly2`: $\exp(\text{quadratic})$ (`b_left`, `b_mid`, `b_right`)
 * **Compton step (optional)**:
   * Append `_step` at the end (e.g., `gauss_exp_step`, `cb_lin_step`) to include `ComptonStep` (parameter `h`).
 
@@ -100,20 +100,22 @@ print(res.summary())
   * `fw, fw_err = res.fwhm()` — FWHM in channels with symmetric HESSE error from the full covariance matrix.
   * `fw, fw_lo, fw_hi = res.fwhm_asym()` — asymmetric MINOS errors for `gauss`, symmetric HESSE errors for non-Gaussian models.
   * `R, R_err = res.peak_resolution(zero_channel=0.0, zero_channel_err=0.0)` — resolution $\text{FWHM} / (x_{\text{peak}} - \text{ch}_0)$ with full covariance propagation.
-* **Counts and residuals**:
+* **Counts, curves, and residuals**:
   * `n, n_err = res.n_events()` / `n, n_lo, n_hi = res.n_events_asym()`
+  * `comp = res.components(n_points=400)` — dict `{"x", "signal", "background", "step", "total"}` evaluated on a fine grid for plotting.
   * `res.residuals()` — normalized residuals `(counts - expected) / sqrt(expected)`
   * `res.expected` — expected counts per bin inside the fit window
-  
+
+---
+
 ## 5. Automatic Peak Detection (`peak_finder.py`)
 
 Resamples the spectrum onto $u = \ln(\text{ch} - \text{ch}_0)$ (where relative peak width $\text{FWHM}_u \approx R$ is constant across the spectrum), estimates and subtracts the Compton continuum via SNIP, applies Savitzky-Golay smoothing, and extracts physically plausible peak candidates.
 
 ```python
-from lab_compton.peak_finder import find_peak_candidates, snip_background
+from lab_compton.peak_finder import find_peak_candidates, prepare_search, snip_background
 
-# 1. Find photopeak candidates
-#    Sorted by net prominence descending (if mu_ref=None) or by distance to mu_ref
+# Find photopeak candidates (sorted by net prominence descending, or by distance to mu_ref)
 candidates = find_peak_candidates(
     s,
     mu_ref=None,                # expected peak channel, or None to scan the full spectrum
@@ -135,6 +137,9 @@ res = fit_peak(s.channels, s.counts, window=best["window"], model="gauss_exp")
 ### Practical Tips
 * **511 keV HV/gain scans**: `resolution_scan` automatically overrides `r_range` with `(par.R_MIN_511, par.R_MAX_511)` (`0.055–0.200`).
 * **Calibration sources (< 511 keV) & Compton peaks**: keep the broader default `r_range=(0.045, 0.30)` because $R(E) \propto 1/\sqrt{E}$ increases at lower energies. For multi-line sources with weak peaks, lower `prominence_frac` (e.g., `0.02`) or query each line with `mu_ref`.
+* **Diagnostics**: `prepare_search(s, ...)` returns the intermediate `u_grid`, `y_u`, `bkg_u`, and `smooth_u` arrays used by `find_peak_candidates`.
+
+---
 
 ## 6. Resolution Scan Analysis (`resolution_scan.py`)
 
@@ -151,7 +156,7 @@ from lab_compton.resolution_scan import (
 
 # 1. Load & fit 511 keV peak across a scan folder (one detector per folder)
 df = load_scan(
-    "data/D0_scan/",
+    "data/Optimization/Scintillator1/",
     mu_ref=None,                # fixed channel (iso-channel scan), callable(V, G, S), or None
     model="gauss_exp",          # peak lineshape passed to fit_peak
     zero_channel=0.0,
@@ -160,14 +165,14 @@ df = load_scan(
 )
 
 # 2A. Workflow A — Independent (G, V) grid scan
-results, summary = fit_groups(df, min_points=4)
+results, summary = fit_groups(df, min_points=3)
 best_1d = best_setting(summary, method="pmt")       # method: "pmt", "parabola" ("par"), or "data"
 
 surf = fit_surface(df, include_cross=False)         # 2D quadratic surface in (V, log10(G))
 best_2d = best_setting(surf)
 
 # 2B. Workflow B — Iso-channel scan (G and V adjusted together to keep peak at mu_ref)
-df_iso = load_scan("data/D0_isochannel/", mu_ref=1700)
+df_iso = load_scan("data/Optimization/Scintillator1_fixed_ch/", mu_ref=1600)
 curve = fit_curve(df_iso, model="pmt")              # model: "pmt" or "parabola"
 best_iso = best_setting(curve)
 
@@ -178,8 +183,10 @@ r_pred = curve.eval([800, 900]) # evaluate fitted curve (or surf.eval(G, V))
 
 ### Practical Tips
 * **Models**: `"pmt"` fits $R(V) = \sqrt{R_0^2 + c^2(V/V_0 - V_0/V)^2}$; `"parabola"` fits $R(V) = R_0 + c(V - V_0)^2$ with Minos asymmetric uncertainties on $V_0$ and $R_0$.
-* **Iso-channel vs. 2D grid**: `fit_surface` checks $|r(V, \log_{10} G)| \le 0.985$ and raises a `ValueError` on collinear iso-channel scans — use `fit_curve` in that case.
+* **Iso-channel vs. 2D grid**: `fit_surface` checks $\vert{}r(V, \log_{10} G)\vert{} \le 0.985$ and raises a `ValueError` on collinear iso-channel scans — use `fit_curve` in that case.
 * **Out-of-range minima**: if the fitted minimum falls outside the scanned HV range, `best_setting` raises a `ValueError` unless `require_in_range=False` (or `method="data"` is used).
+
+---
 
 ## 7. Scan Plotting & Summaries (`scan_plotting.py`)
 
@@ -204,7 +211,7 @@ print_summary_R_vs_G(df)            # resolution spread vs gain at fixed HV
 
 # 2. 1D resolution curves R(V)
 plot_scan(curve_pmt, res_par=curve_par, title="Iso-channel scan")  # single panel (or pass df + FitResults)
-fig, axes = plot_groups(results, ncols=3)                          # grid of all (G, S) groups
+fig, axes = plot_groups(results, summary, ncols=3)                 # grid of all (G, S) groups
 
 # 3. 2D maps over (G, S) or (G, V)
 plot_optimum_map(summary, method="pmt", value="R")  # value="R" (%) or "V" (optimum HV)
@@ -220,9 +227,11 @@ fig, ax = plot_mu_vs_V(df)          # 511 keV peak position vs HV
 * **Iso-channel scans**: `plot_scan(curve)` automatically detects when the first argument is a `FitResult` (`model="pmt"` or `"parabola"`) and overlays its curve and uncertainty band without extra arguments.
 * **Headless execution**: `matplotlib` is only imported when a `plot_*` function is called, so text summaries (`print_group_summary`, `print_summary_R_vs_G`) work without a display backend.
 
+---
+
 ## 8. Systematic Uncertainties (`systematics.py`)
 
-Estimates per-file systematic uncertainties on resolution $R$ and peak position $\mu$ as the semi-dispersion $(\max - \min)/2$ across fit-window half-widths and peak lineshape models, combines both sources in quadrature, and attaches total uncertainties to the nominal scan `DataFrame`.
+Estimates per-file systematic uncertainties on resolution $R$ and peak position $\mu$ as the semi-dispersion $(\max - \min)/2$ across fit-window half-widths and peak lineshape models, combines both sources in quadrature, attaches total uncertainties to the nominal scan `DataFrame`, and propagates variants onto $R(V)$ curve optima.
 
 ```python
 from lab_compton.systematics import (
@@ -230,22 +239,23 @@ from lab_compton.systematics import (
     model_systematics,
     combine_systematics,
     attach_systematics,
+    curve_systematics,
     print_systematics,
 )
 
 # Forward nominal load_scan settings so selection criteria stay identical
-scan_kw = dict(mu_ref=1600.0, dead_max=5.0, exclude={"bad_run"})
+scan_kw = dict(mu_ref=1600.0, dead_max=10.0, exclude={"bad_run"})
 
 # 1. Vary fit window half-width (in units of estimated FWHM)
-_, spread_win = window_systematics(
-    "data/D1_scan/",
+df_w, spread_win = window_systematics(
+    "data/Optimization/Scintillator1_fixed_ch/",
     variants=(1.5, 2.0, 2.5, 3.0, 4.0),
     **scan_kw,
 )
 
 # 2. Vary peak lineshape model
-_, spread_mod = model_systematics(
-    "data/D1_scan/",
+df_m, spread_mod = model_systematics(
+    "data/Optimization/Scintillator1_fixed_ch/",
     models=None,                        # defaults to all registered models in _DEFAULT_MODELS
     exclude_models=("gauss_flat",),     # skip specific lineshape keys if needed
     **scan_kw,
@@ -257,6 +267,9 @@ print_systematics(syst_df, label="Total systematics")
 
 # 4. Merge onto nominal scan DataFrame -> adds R_tot_err and mu_tot_err
 df_with_syst = attach_systematics(df, syst_df)
+
+# 5. Propagate variant curves onto R(V) optimum (V_opt, R_opt)
+_, curve_syst_win = curve_systematics(df_w, "fit_half_fwhm", model="pmt")
 ```
 
 ### Practical Tips

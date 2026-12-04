@@ -113,7 +113,7 @@ def read_spe(path):
     >>> s.channels, s.counts, s.live
     '''
     sections, key = {}, None
-    for line in Path(path).read_text(errors="replace").splitlines():
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
         
         #In a spe file each "information" starts with "$"
         if line.startswith("$"):
@@ -167,7 +167,7 @@ def read_dir(
     Read every .Spe file matching `pattern` in a folder.
 
     Parameters
-    ----------
+    ----------	
     folder : str | Path
         Folder to scan.
     pattern : str

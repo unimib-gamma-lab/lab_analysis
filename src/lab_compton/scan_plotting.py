@@ -136,12 +136,18 @@ def print_group_summary(summary):
     for _, r in summary.iterrows():
         ndof = r.get("pmt_ndof", np.nan)
         pmt_chi2_n = r.get("pmt_chi2", np.nan) / ndof if (np.isfinite(ndof) and ndof > 0) else np.nan
+        pmt_flags = []
+        if not r.get("pmt_in_range", True):
+            pmt_flags.append("outside range")
+        if r.get("pmt_flat_plateau", False):
+            pmt_flags.append("flat plateau")
+        pmt_flag_s = f"  [{'; '.join(pmt_flags)}]" if pmt_flags else ""
         pmt = (
             f"{f(r, 'pmt_V_opt', '7.0f')} "
             f"+{f(r, 'pmt_V_err_hi', '.0f', '?')}/-{f(r, 'pmt_V_err_lo', '.0f', '?').lstrip('-')}"
             f"   {100 * r.get('pmt_R_opt', np.nan):6.3f} ± {100 * r.get('pmt_R_opt_err', np.nan):.3f}"
             f"   {format(pmt_chi2_n, '5.2f') if np.isfinite(pmt_chi2_n) else '  n/a'}"
-            f"{'' if r.get('pmt_in_range', True) else '  [outside range]'}"
+            f"{pmt_flag_s}"
         )
         par = (
             f"{f(r, 'par_V_opt', '7.0f')}   {100 * r.get('par_R_opt', np.nan):6.3f}"
@@ -181,8 +187,9 @@ def plot_optimum_map(summary, *, method="pmt", value="R", best=None, ax=None):
     ax.set_yticks(range(len(pv.index)), [f"{s:g}" for s in pv.index])
     ax.set_xlabel("Gain G")
     ax.set_ylabel("Shaping S")
-
-    vmin, vmax = np.nanmin(pv.values), np.nanmax(pv.values)
+    
+    finite = pv.values[np.isfinite(pv.values)]
+    vmin, vmax = (float(finite.min()), float(finite.max())) if finite.size else (np.nan, np.nan)
     for i in range(pv.shape[0]):
         for j in range(pv.shape[1]):
             v = pv.values[i, j]

@@ -70,7 +70,20 @@ class CrystalBallSignal:
     
     @staticmethod
     def cdf(x, n_sig, mu, sigma, alpha, n):
-        return n_sig * crystalball.cdf(x, alpha, n, loc=mu, scale=sigma)
+        z = (np.asarray(x, dtype=float) - mu) / sigma
+        a = float(alpha)
+        pw = float(n)
+        exp_a2 = math.exp(-0.5 * a * a)
+        A = math.exp(pw * math.log(pw / a) - 0.5 * a * a)
+        B = pw / a - a
+        C = (pw / a) / (pw - 1.0) * exp_a2
+        D = math.sqrt(2.0 * math.pi) * float(ndtr(a))
+        norm_fac = 1.0 / (C + D)
+
+        bz = np.maximum(B - z, pw / a)
+        tail = A / (pw - 1.0) * np.power(bz, 1.0 - pw)
+        core = C + math.sqrt(2.0 * math.pi) * (ndtr(z) - ndtr(-a))
+        return n_sig * norm_fac * np.where(z <= -a, tail, core)
 
     @staticmethod
     def pdf(x, n_sig, mu, sigma, alpha, n):
