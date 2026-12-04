@@ -18,8 +18,12 @@
 - Caen N1470 HV POWER SUPPLY
 - PCI-Trump SN 534
 - Maestro V.7.0
+(offset: -0.0171)
+
 - Oscilloscope TDS200E series Tektronix
 - Ortec 419 Pulser	
 
 
 Distance S1 - source = 44 cm +- 1 mm (from the right border)
+
+AFGTabor, 2Hz freq, 6.5V, 0 offset 

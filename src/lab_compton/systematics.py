@@ -2,22 +2,27 @@
 systematics.py
 
 Systematic uncertainties for the HV/gain/shaping scan:
-
-    - window systematics: re-fit the scan with different fit_half_fwhm
-      values (the half-width of the fit window, in units of the measured
-      FWHM) and compute the per-file spread of R.
-    - model systematics: re-fit the scan with different peak models
-      (gauss_lin vs cb_lin) and compute the per-file spread of R.
-
-The two effects are treated as independent and combined in quadrature.
-The spread is reported as the semi-dispersion (max - min) / 2 per file,
-which is a conservative estimate of the systematic uncertainty (it
-covers the whole range of plausible values, not just one standard
-deviation).
+  - window_systematics : vary `fit_half_fwhm` and measure per-file semi-dispersion.
+  - model_systematics  : vary peak lineshape model and measure per-file semi-dispersion.
+  - combine_systematics: combine window and model systematics in quadrature.
+  - attach_systematics : merge systematics onto a scan DataFrame and add total errors.
 '''
 
 import numpy as np
 import pandas as pd
+
+from lab_compton.models import MODELS
+from lab_compton.resolution_scan import load_scan
+
+
+_DEFAULT_MODELS = (
+    "gauss_flat",
+    "gauss_lin",
+    "gauss_exp",
+    "cb_lin",
+    "agauss_lin",
+    "emg_lin",
+)
 
 
 # =========================================================================
@@ -26,67 +31,54 @@ import pandas as pd
 
 def _per_file_spread(df_all, *, key_cols=("name",)):
     '''
-    Given a DataFrame of fits with different 'variants' (identified by
-    an extra column added by the caller, e.g. 'fit_half_fwhm' or 'model'),
-    compute for each file:
-        R_mean   = mean of R over the variants
-        R_spread = (max(R) - min(R)) / 2
-    Only valid fits are used. Files with < 2 valid variants get NaN spread.
+    Compute per-file mean and semi-dispersion (max - min) / 2 for `R` and `mu`
+    across valid variants. Files with < 2 valid variants get NaN spread.
     '''
+    cols = list(key_cols) + [
+        "D", "V", "G", "S",
+        "R_mean", "R_spread", "mu_mean", "mu_spread", "n_variants",
+    ]
     ok = df_all[df_all["valid"]].dropna(subset=["R", "R_err"])
     if ok.empty:
-        return pd.DataFrame(columns=list(key_cols) + ["V", "G", "S",
-                                                     "R_mean", "R_spread",
-                                                     "n_variants"])
+        return pd.DataFrame(columns=cols)
 
     rows = []
-    for key, grp in ok.groupby(list(key_cols)):
-        r = grp["R"].values
+    for key, grp in ok.groupby(list(key_cols), sort=False):
+        r = grp["R"].to_numpy(float)
+        mu = grp["mu"].to_numpy(float) if "mu" in grp.columns else np.array([np.nan])
+        mu_fin = mu[np.isfinite(mu)]
+        n_var = int(len(r))
+
         rows.append({
             **dict(zip(key_cols, key if isinstance(key, tuple) else (key,))),
-            "V":         float(grp["V"].iloc[0]),
-            "G":         float(grp["G"].iloc[0]),
-            "S":         float(grp["S"].iloc[0]),
-            "R_mean":    float(np.mean(r)),
-            "R_spread":  float((r.max() - r.min()) / 2.0) if len(r) > 1 else np.nan,
-            "n_variants": int(len(r)),
+            "D":          grp["D"].iloc[0] if "D" in grp.columns else np.nan,
+            "V":          float(grp["V"].iloc[0]),
+            "G":          float(grp["G"].iloc[0]),
+            "S":          float(grp["S"].iloc[0]),
+            "R_mean":     float(np.mean(r)),
+            "R_spread":   float((r.max() - r.min()) / 2.0) if n_var > 1 else np.nan,
+            "mu_mean":    float(np.mean(mu_fin)) if len(mu_fin) > 0 else np.nan,
+            "mu_spread":  float((mu_fin.max() - mu_fin.min()) / 2.0) if len(mu_fin) > 1 else np.nan,
+            "n_variants": n_var,
         })
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=cols)
 
 
 # =========================================================================
-# Window systematics
+# Window & model systematics
 # =========================================================================
 
-def window_systematics(folder, *,
-                       variants=(1.5, 2.0, 2.5, 3.0, 4.0),
-                       verbose=True, **load_kw):
+def window_systematics(
+    folder,
+    *,
+    variants=(1.5, 2.0, 2.5, 3.0, 4.0),
+    verbose=True,
+    **load_kw,
+):
     '''
-    Re-fit the scan with several fit_half_fwhm values.
-
-    Parameters
-    ----------
-    folder : str | Path
-        Folder of .Spe files.
-    variants : iterable of float
-        Values of fit_half_fwhm to try. The default 1.5-4.0 brackets the
-        typical optimal window (2.5-3 FWHM) with a safety margin.
-    verbose : bool
-        Print progress.
-    **load_kw :
-        Other keyword arguments for load_scan (e.g. min_channel=30,
-        gain=..., shaping=..., zero_channel=...).
-
-    Returns
-    -------
-    df_all : pd.DataFrame
-        Concatenated fits, one row per (file, variant).
-    df_spread : pd.DataFrame
-        One row per file with R_mean, R_spread (semi-dispersion over
-        variants), n_variants.
+    Re-fit the scan across `variants` of `fit_half_fwhm`.
+    Returns `(df_all, df_spread)`.
     '''
-    from lab_compton.resolution_scan import load_scan
-
     frames = []
     for fh in variants:
         if verbose:
@@ -96,55 +88,38 @@ def window_systematics(folder, *,
         frames.append(df)
 
     df_all = pd.concat(frames, ignore_index=True)
-    df_spread = _per_file_spread(df_all)
-    return df_all, df_spread
+    return df_all, _per_file_spread(df_all)
 
 
-# =========================================================================
-# Model systematics
-# =========================================================================
-
-def model_systematics(folder, *,
-                      models=None, exclude=(),
-                      verbose=True, **load_kw):
+def model_systematics(
+    folder,
+    *,
+    models=None,
+    exclude_models=(),
+    verbose=True,
+    **load_kw,
+):
     '''
-    Re-fit the scan with several peak models.
-
-    Parameters
-    ----------
-    folder : str | Path
-        Folder of .Spe files.
-    models : iterable of str or None
-        Keys of MODELS in spectrum_fit. If None (default), use ALL models
-        registered in MODELS, minus those in `exclude`. If you add a new
-        model to MODELS, it is automatically included here on the next run.
-    exclude : iterable of str
-        Model keys to skip even if present in MODELS. Useful to drop
-        models that are known to be inappropriate for the current setup
-        (e.g. exclude=("gauss_lin_step",) if you don't believe in the
-        Compton step).
-    verbose : bool
-        Print progress.
-    **load_kw :
-        Other keyword arguments for load_scan (min_channel, gain, shaping, ...).
-
-    Returns
-    -------
-    df_all, df_spread
-        Same structure as window_systematics.
+    Re-fit the scan across multiple peak models.
+    `exclude_models` skips specific model keys; `exclude` in `**load_kw`
+    is forwarded to `load_scan` to skip specific .Spe filenames.
+    Returns `(df_all, df_spread)`.
     '''
-    from lab_compton.resolution_scan import load_scan
-    from lab_compton.spectrum_fit import MODELS
-
-    # Default: all registered models, minus the excluded ones
     if models is None:
-        models = list(MODELS.keys())
-    models = [m for m in models if m not in exclude]
-    if not models:
-        raise ValueError("no model left after excluding %s" % (exclude,))
+        base_models = [m for m in _DEFAULT_MODELS if m in MODELS]
+    else:
+        base_models = list(models)
+        unknown = [m for m in base_models if m not in MODELS]
+        if unknown:
+            raise ValueError(f"unknown model(s): {unknown}")
+
+    skip = set(exclude_models)
+    chosen = [m for m in base_models if m not in skip]
+    if not chosen:
+        raise ValueError(f"no model left after excluding {exclude_models}")
 
     frames = []
-    for model in models:
+    for model in chosen:
         if verbose:
             print(f"[model] model = {model}")
         df = load_scan(folder, model=model, verbose=False, **load_kw)
@@ -152,94 +127,134 @@ def model_systematics(folder, *,
         frames.append(df)
 
     df_all = pd.concat(frames, ignore_index=True)
-    df_spread = _per_file_spread(df_all)
-    return df_all, df_spread
+    return df_all, _per_file_spread(df_all)
 
 
 # =========================================================================
-# Print a summary
-# =========================================================================
-
-def print_systematics(spread, label="systematic"):
-    '''
-    Print a compact summary of the per-file spread.
-    Uses only rows where R_spread is finite and n_variants >= 2.
-    '''
-    if spread.empty:
-        print(f"\n[{label}] no rows (empty or all invalid).")
-        return
-
-    ok = spread.dropna(subset=["R_spread"])
-    ok = ok[ok["n_variants"] >= 2]
-    if ok.empty:
-        print(f"\n[{label}] no file with >= 2 valid variants.")
-        return
-
-    med   = float(np.median(ok["R_spread"]))
-    r_med = float(np.median(ok["R_mean"]))
-    i_max = ok["R_spread"].idxmax()
-    r_max = float(ok.loc[i_max, "R_spread"])
-    name_max = ok.loc[i_max, "name"]
-
-    print(f"\n=== {label} ===")
-    print(f"  files with >= 2 valid variants: {len(ok)} / {len(spread)}")
-    print(f"  median R_spread:  {100*med:.4f}%  "
-          f"(relative: {100*med/r_med:.3f}%)")
-    print(f"  max R_spread:     {100*r_max:.4f}%  "
-          f"(file: {name_max})")
-
-    # Quick table
-    cols = ["name", "V", "G", "S", "R_mean", "R_spread", "n_variants"]
-    cols = [c for c in cols if c in ok.columns]
-    print(ok[cols].sort_values("R_spread", ascending=False).to_string(index=False))
-
-
-# =========================================================================
-# Combine the two systematics
+# Combine & attach systematics
 # =========================================================================
 
 def combine_systematics(spread_window, spread_model):
     '''
-    Combine window and model systematics in quadrature, per file.
-
-    Files missing in one of the two tables get NaN for the corresponding
-    systematic (and the total uses only the available one).
-
-    Returns
-    -------
-    pd.DataFrame with columns
-        name, V, G, S, R_mean, syst_window, syst_model, syst_tot
+    Combine window and model systematics in quadrature per file.
     '''
-    def _rename(df, suffix):
-        if df.empty:
-            return df.assign(**{f"R_spread_{suffix}": np.nan,
-                                f"R_mean_{suffix}":   np.nan,
-                                f"n_var_{suffix}":    0})
+    def _prep(df, tag):
+        if df is None or df.empty:
+            return pd.DataFrame(columns=[
+                "name", "D", "V", "G", "S",
+                f"R_mean_{tag}", f"R_spread_{tag}",
+                f"mu_mean_{tag}", f"mu_spread_{tag}", f"n_var_{tag}",
+            ])
         return df.rename(columns={
-            "R_spread":   f"R_spread_{suffix}",
-            "R_mean":     f"R_mean_{suffix}",
-            "n_variants": f"n_var_{suffix}",
+            "R_mean":     f"R_mean_{tag}",
+            "R_spread":   f"R_spread_{tag}",
+            "mu_mean":    f"mu_mean_{tag}",
+            "mu_spread":  f"mu_spread_{tag}",
+            "n_variants": f"n_var_{tag}",
         })
 
-    w = _rename(spread_window, "w")
-    m = _rename(spread_model,  "m")
+    w = _prep(spread_window, "w")
+    m = _prep(spread_model, "m")
+    merged = pd.merge(w, m, on="name", how="outer", suffixes=("", "_m"))
 
-    merged = pd.merge(w, m, on="name", how="outer",
-                      suffixes=("", "_m"))
-    # After merge, columns V/G/S may be duplicated (V and V_m etc.)
-    def _first(df, base):
-        cols = [c for c in df.columns if c == base or c.startswith(base + "_")]
-        return df[cols].bfill(axis=1).iloc[:, 0] if cols else np.nan
+    def _first(base):
+        cols = [c for c in merged.columns if c == base or c.startswith(base + "_")]
+        return merged[cols].bfill(axis=1).iloc[:, 0] if cols else np.nan
 
-    out = pd.DataFrame({
+    sw = merged["R_spread_w"]
+    sm = merged["R_spread_m"]
+    both_nan_r = sw.isna() & sm.isna()
+    syst_tot = np.sqrt(sw.fillna(0.0) ** 2 + sm.fillna(0.0) ** 2)
+    syst_tot = syst_tot.where(~both_nan_r, np.nan)
+
+    mw = merged["mu_spread_w"]
+    mm = merged["mu_spread_m"]
+    both_nan_mu = mw.isna() & mm.isna()
+    mu_syst_tot = np.sqrt(mw.fillna(0.0) ** 2 + mm.fillna(0.0) ** 2)
+    mu_syst_tot = mu_syst_tot.where(~both_nan_mu, np.nan)
+
+    return pd.DataFrame({
         "name":        merged["name"],
-        "V":           _first(merged, "V"),
-        "G":           _first(merged, "G"),
-        "S":           _first(merged, "S"),
+        "D":           _first("D"),
+        "V":           _first("V"),
+        "G":           _first("G"),
+        "S":           _first("S"),
         "R_mean":      merged[["R_mean_w", "R_mean_m"]].mean(axis=1),
-        "syst_window": merged["R_spread_w"],
-        "syst_model":  merged["R_spread_m"],
+        "syst_window": sw,
+        "syst_model":  sm,
+        "syst_tot":    syst_tot,
+        "mu_mean":     merged[["mu_mean_w", "mu_mean_m"]].mean(axis=1),
+        "mu_syst_tot": mu_syst_tot,
     })
-    out["syst_tot"] = np.sqrt(out["syst_window"].fillna(0.0)**2
-                              + out["syst_model"].fillna(0.0)**2)
+
+
+def attach_systematics(df, syst_df):
+    '''
+    Merge a combined systematics DataFrame onto a scan DataFrame `df`
+    and compute total uncertainties `R_tot_err` and `mu_tot_err` in quadrature.
+    '''
+    keep = [c for c in ("name", "syst_window", "syst_model", "syst_tot", "mu_syst_tot") if c in syst_df.columns]
+    out = df.merge(syst_df[keep], on="name", how="left")
+    if "syst_tot" in out.columns and "R_err" in out.columns:
+        out["R_tot_err"] = np.hypot(out["R_err"], out["syst_tot"].fillna(0.0))
+        out["R_tot_err"] = out["R_tot_err"].where(out["R_err"].notna(), np.nan)
+    if "mu_syst_tot" in out.columns and "mu_err" in out.columns:
+        out["mu_tot_err"] = np.hypot(out["mu_err"], out["mu_syst_tot"].fillna(0.0))
+        out["mu_tot_err"] = out["mu_tot_err"].where(out["mu_err"].notna(), np.nan)
     return out
+
+
+# =========================================================================
+# Summary printer
+# =========================================================================
+
+def print_systematics(spread, label="systematic"):
+    '''
+    Print a compact summary for either a single-source spread DataFrame
+    (column `R_spread`) or a combined DataFrame (`syst_tot`).
+    '''
+    if spread is None or spread.empty:
+        print(f"\n[{label}] no rows (empty or all invalid).")
+        return
+
+    val_col = "syst_tot" if "syst_tot" in spread.columns else "R_spread"
+    ok = spread.dropna(subset=[val_col]).copy()
+    if "n_variants" in ok.columns:
+        ok = ok[ok["n_variants"] >= 2]
+    if ok.empty:
+        print(f"\n[{label}] no file with valid systematic estimate.")
+        return
+
+    med = float(np.median(ok[val_col]))
+    r_med = float(np.median(ok["R_mean"])) if "R_mean" in ok.columns else np.nan
+    rel_str = f"  (relative: {100 * med / r_med:.3f}%)" if (np.isfinite(r_med) and r_med > 0) else ""
+    i_max = ok[val_col].idxmax()
+
+    print(f"\n=== {label} ===")
+    print(f"  files evaluated:  {len(ok)} / {len(spread)}")
+    print(f"  median {val_col}:  {100 * med:.4f}%{rel_str}")
+    print(f"  max {val_col}:     {100 * float(ok.loc[i_max, val_col]):.4f}%  (file: {ok.loc[i_max, 'name']})")
+
+    if val_col == "syst_tot":
+        disp = pd.DataFrame({
+            "name": ok["name"],
+            "V": ok["V"],
+            "G": ok["G"],
+            "R_mean (%)": 100.0 * ok["R_mean"],
+            "win (%)": 100.0 * ok["syst_window"],
+            "mod (%)": 100.0 * ok["syst_model"],
+            "tot (%)": 100.0 * ok["syst_tot"],
+            "mu_tot (ch)": ok["mu_syst_tot"],
+        }).sort_values("tot (%)", ascending=False)
+    else:
+        disp = pd.DataFrame({
+            "name": ok["name"],
+            "V": ok["V"],
+            "G": ok["G"],
+            "R_mean (%)": 100.0 * ok["R_mean"],
+            "R_spread (%)": 100.0 * ok["R_spread"],
+            "mu_spread (ch)": ok["mu_spread"],
+            "n_var": ok["n_variants"],
+        }).sort_values("R_spread (%)", ascending=False)
+
+    print(disp.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
