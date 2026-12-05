@@ -519,7 +519,7 @@ class CompositeModel:
             self.params += ("h",)
 
     def cdf(self, x, lo_edge, hi_edge, **p):
-        total = np.zeros_like(x)
+        total = np.zeros_like(x, dtype=float)
         # signal: n_sig, mu, sigma [, alpha, n]
         sig_args = [p[k] for k in self.signal.params]
         total += self.signal.cdf(x, *sig_args)

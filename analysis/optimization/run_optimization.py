@@ -279,7 +279,7 @@ def main():
             fig_fixed.savefig(figures_dir / "fixed_mu_scan.pdf", bbox_inches="tight")
 
     else:
-        results, summary = fit_groups(df, min_points=3)
+        results, summary = fit_groups(df, min_points=4)
         print_group_summary(summary)
         print_summary_R_vs_G(df)
         summary.to_csv(tables_dir / "group_summary.csv", index=False)

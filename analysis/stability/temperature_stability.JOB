@@ -1,0 +1,24 @@
+SET_DETECTOR 1
+STOP
+SET_PRESET_CLEAR
+SET_PRESET_REAL 3600
+LOOP 43
+CLEAR
+START
+WAIT
+DESCRIBE_SAMPLE "XMas stability test - run ????"
+SAVE "C:[\path\]spectrum_????.SPE"
+END_LOOP
+
+
+
+
+
+
+
+Disabilita sospensione, ibernazione e aggiornamenti automatici con riavvio di Windows, e assicurati che il PC sia collegato alla rete elettrica (meglio se sotto UPS).
+
+Open Event Viewer > Windows Logs > System and look for events between 14:50 and 15:05 on 12/03/2026. Look specifically for USB device disconnects/resets (common with ORTEC MCBs when Windows USB Selective Suspend triggers), sleep/hibernation transitions, or an automatic Windows Update reboot.
+Verification: Any hardware disconnect, power state change, or OS reboot at ~14:56 is identified in the System log.
+
+In Windows, open Control Panel > Power Options > Change plan settings > Change advanced power settings, expand USB settings > USB selective suspend setting, and set it to Disabled (also disable Sleep/Hibernate on the PC). Keep MAESTRO's active detector buffer untouched while the job runs, as loading a spectrum into Detector 1 or clicking Stop in the GUI terminates a running .job.Verification: USB Selective Suspend and Sleep are both set to Disabled/Never before launching the remaining runs.

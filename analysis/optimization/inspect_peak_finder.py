@@ -54,8 +54,9 @@ def plot_peak_finder_diagnostic(
     y_u, bkg_u, smooth_u = P["y_u"], P["bkg_u"], P["smooth_u"]
 
     # Left panel: logarithmic coordinate u
-    ax_u.plot(u_grid, y_u, color="0.4", lw=1.0, label="Resampled y(u)")
-    ax_u.plot(u_grid, bkg_u, color="tab:orange", lw=1.5, label="SNIP background b(u)")
+    jac = x_grid - zero_channel
+    ax_u.plot(u_grid, y_u * jac, color="0.4", lw=1.0, label="Resampled y(u) · dx/du")
+    ax_u.plot(u_grid, bkg_u * jac, color="tab:orange", lw=1.5, label="SNIP background · dx/du")
     ax_u.plot(u_grid, smooth_u, color="tab:blue", lw=1.5, label="Net Savitzky-Golay")
     for i, c in enumerate(cands):
         u_pk = np.log(c["center"] - zero_channel)

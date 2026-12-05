@@ -342,7 +342,7 @@ def _fit_curve_arrays(V, R, R_err, model="pmt"):
     v0 = float(V[i_best])
     c0 = 0.05 if model == "pmt" else 1e-7
     fn = _r_pmt if model == "pmt" else _r_parabola
-    limits = {"R0": (0.0, 0.5), "V0": (0.2 * float(V.min()), 2.0 * float(V.max())), "c": (0.0, None)}
+    limits = {"R0": (1e-4, 0.5), "V0": (0.2 * float(V.min()), 2.0 * float(V.max())), "c": (0.0, None)}
     vals, errs, valid, chi2, ndof, minos, at_limit = _fit_lsq(
         V, R, R_err, fn, {"R0": r0, "V0": v0, "c": c0}, limits, minos=("V0", "R0"),
     )
@@ -422,7 +422,7 @@ def fit_surface(df, min_points=5, include_cross=False):
     if include_cross:
         p0["c_GV"] = 0.0
     limits = {
-        "R_min": (0.0, 0.5),
+        "R_min": (1e-4, 0.5),
         "V0": (float(V.min()) - 0.5 * v_span, float(V.max()) + 0.5 * v_span),
         "logG0": (float(lg.min()) - 0.5 * lg_span, float(lg.max()) + 0.5 * lg_span),
         "c_V": (0.0, None), "c_G": (0.0, None),

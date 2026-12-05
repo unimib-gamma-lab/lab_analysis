@@ -98,11 +98,15 @@ def fit_all_combinations(ctx: dict, verbose_fits: bool = False) -> pd.DataFrame:
                 "ndof": fit.ndof,
                 "D_ndof": d_ndof,
                 "valid": fit.valid,
+                "n_params": len(fit.names),
+                "aic": fit.deviance + 2.0 * len(fit.names),
             })
             if verbose_fits:
                 print(f"  [{model:24s}] D/ndof={d_ndof:.2f}  R={100 * R:.3f}%")
-
-    return pd.DataFrame(rows)
+    df = pd.DataFrame(rows)
+        if not df.empty:
+            df["delta_aic"] = df["aic"] - df.groupby("name")["aic"].transform("min")
+    return df
 
 
 def print_summary(df: pd.DataFrame) -> pd.DataFrame:

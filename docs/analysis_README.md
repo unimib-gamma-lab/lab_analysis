@@ -1,6 +1,6 @@
 # Analysis Scripts
 
-Command-line analysis pipelines built on top of `lab_compton`.
+Command-line analysis pipelines built on top of `lab_compton` (`src/lab_compton/`).
 
 ```text
 analysis/
@@ -12,24 +12,23 @@ analysis/
 │   ├── run_systematics.py      # Window & lineshape systematics + R(V) minimum propagation
 │   └── model_comparison.py     # Exploratory benchmark across all 60 registered models
 └── linearity/
-    └── gain_law.py             # PMT + amplifier gain-law fit: ln(mu - ch0) = c + alpha*ln(V) + beta*ln(G_eff)
+    ├── linearity_analysis.py   # MCA, amp, preamp & pulser linearity (Woodbury GLS + MC INL)
+    ├── gain_linearity.py       # CAEN & TISCA coarse/fine gain linearity & FG slope calibration
+    └── pmt_linearity.py        # PMT + amplifier gain law: ln(mu - ch0) = c + alpha*ln(V) + beta*ln(G_eff)
 ```
 
 ---
 
-## 1. Datasets & Configuration (`optimization/_config.py`)
+## 1. Datasets & Configuration
 
-All optimization scripts expect raw `.Spe` files directly inside:
+* **Optimization & PMT gain-law (`data/Optimization/<SCINT>/*.Spe`)**:
+  Configured in `SCINT_CONFIG` inside `analysis/optimization/_config.py`:
+  * **`Scintillator0`** / **`Scintillator1`**: `mode="grid"` — independent scan over $(G, V, S)$.
+  * **`Scintillator0_fixed_ch`** / **`Scintillator1_fixed_ch`**: `mode="fixed_channel"` — iso-channel scan keeping the 511 keV peak near `mu_target`.
 
-```text
-data/Optimization/<SCINT>/*.Spe
-```
-
-Configured datasets in `SCINT_CONFIG`:
-* **`Scintillator0`** / **`Scintillator1`**: `mode="grid"` — independent scan over $(G, V, S)$.
-* **`Scintillator0_fixed_ch`** / **`Scintillator1_fixed_ch`**: `mode="fixed_channel"` — iso-channel scan keeping the 511 keV peak near `mu_target`.
-
-To change cuts (`dead_max`, `min_channel`, `zero_channel`, `exclude`) or add a new dataset, edit `SCINT_CONFIG` in `analysis/optimization/_config.py` — every optimization and systematics script inherits those settings automatically.
+  To change cuts (`dead_max`, `min_channel`, `zero_channel`, `exclude`) or add a new dataset, edit `SCINT_CONFIG` in `analysis/optimization/_config.py` — every optimization and systematics script inherits those settings automatically.
+* **Electronic chain linearity (`data/Linearity/*.csv`)**:
+  Used directly by `linearity_analysis.py` (oscilloscope + pulser + MCA tables) and `gain_linearity.py` (`CAEN` / `TISCA` coarse and fine gain tables).
 
 ---
 
@@ -56,8 +55,17 @@ uv run analysis/optimization/run_systematics.py --scint Scintillator1
 # 5. (Optional) Exploratory benchmark across all 60 models in MODELS
 uv run analysis/optimization/model_comparison.py --scint Scintillator1 --no-show
 
-# 6. PMT + amplifier gain-law linearity check (per shaping time S by default)
-uv run analysis/linearity/gain_law.py --scint Scintillator1 --no-show
+# 6. Electronic chain linearity (MCA, amplifiers, preamplifiers, pulser)
+uv run analysis/linearity/linearity_analysis.py --minos
+# Optional flags: --include-dial  --poly  --toys 5000  --png
+
+# 7. Coarse & fine gain linearity (CAEN and TISCA)
+uv run analysis/linearity/gain_linearity.py --minos
+# Optional flags: --device CAEN  --sigma-fg 0.01  --png
+
+# 8. PMT + amplifier gain-law linearity check (per shaping time S by default)
+uv run analysis/linearity/pmt_linearity.py --scint Scintillator1 --hv-err 1.0 --no-show
+# Optional flags: --zero-channel 0.0  --mu-cut 1200  --pool-shaping  --minos
 ```
 
 ---
@@ -76,5 +84,7 @@ All outputs are written under `results/` grouped by study and dataset:
   * `diagnostics/` — `raw_spectra_overview.pdf` and `peak_finder_diagnostics.pdf`.
   * `fits/` — per-spectrum fit + residual PDFs.
   * `R_vs_V.pdf` (or `fixed_mu_scan.pdf`), `R_vs_G.pdf`, `mu_vs_V.pdf`, `optimum_map.pdf`, `R_vs_GV_surface.pdf`, `systematics_breakdown.pdf`.
-* **`results/tables/linearity/<SCINT>/` & `results/figures/linearity/<SCINT>/`**:
-  * `gain_law_summary.csv` and `gain_law_S*.pdf` (fit, HV pulls, and amplitude saturation check).
+* **`results/tables/linearity/` & `results/figures/linearity/`**:
+  * `linearity_summary.csv`, `linearity_range_scales.csv`, `linearity_poly_gls.csv` — GLS slopes, MC `null95` INL verdicts, and polynomial checks (`linearity_<test>.pdf`, `poly_gls_<test>.pdf`, `linearity_overview.pdf`).
+  * `gain_coarse_summary.csv`, `gain_fine_summary.csv`, `<device>_*_points.csv` — coarse/fine gain fits and relative FG step (`<device>_coarse_gain_linearity.pdf`, `<device>_fine_gain_G<gain>.pdf`, `<device>_fine_gain_slope_scaling.pdf`).
+  * `<SCINT>/gain_law_summary.csv`, `gain_law_points_*.csv`, `gain_law_hv_predictions_*.csv` — power-law exponents $(\alpha, \beta)$, HV predictions, and saturation diagnostics (`<SCINT>/gain_law_S*.pdf`).

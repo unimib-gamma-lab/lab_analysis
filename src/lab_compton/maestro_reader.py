@@ -9,7 +9,7 @@ from pathlib import Path #I need it to act on the path
 import numpy as np
 from datetime import datetime
 from typing import NamedTuple, Optional #I need it to create the class
-import re #I just need it in _name_sort
+import re
 from fnmatch import fnmatch
 import warnings
 
@@ -259,4 +259,3 @@ def read_dir(
         ))
     
     return spectra
-    

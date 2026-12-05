@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import NamedTuple, Optional, Union
+from typing import NamedTuple, Optional
 
 '''
 Accepted file names (case-insensitive, 'p' = decimal point):
@@ -11,12 +11,19 @@ Accepted file names (case-insensitive, 'p' = decimal point):
 '''
 
 DEFAULT_FG = 0.0   # FG assumed when the name has no FG token
-FG_SLOPE = 0.2     # f(FG)/f(0) = 1 + FG_SLOPE*FG ; 0.2 = nominal (f = 0.5 + 0.1*FG)
+DEFAULT_FG_SLOPE = 0.2     # f(FG)/f(0) = 1 + FG_SLOPE*FG ; 0.2 = nominal (f = 0.5 + 0.1*FG)
+
+FG_SLOPES: dict[int, float] = {
+    0: 0.200,  
+    1: 0.200, 
+}
 
 _NUM = r"\d+(?:p\d+)?"
 _FG = r"(?:fg|fine[_\-]?gain|fine)"
 _FILENAME_RE = re.compile(
-    rf"v(?P<V>{_NUM})[_\-]?g(?P<G>{_NUM})(?:[_\-]?{_FG}[_\-]?{_NUM})?[_\-]?sh?(?P<S>{_NUM})",
+    rf"(?:^|[_\-])h?v(?P<V>{_NUM})[_\-]?g(?P<G>{_NUM})"
+    rf"(?:[_\-]?{_FG}[_\-]?{_NUM})?[_\-]?sh?(?P<S>{_NUM})"
+    rf"(?:[_\-]?{_FG}[_\-]?{_NUM})?",
     re.IGNORECASE,
 )
 _DETECTOR_RE = re.compile(r"(?:^|[_\-])d(?P<D>\d+)(?:[_\-.]|$)", re.IGNORECASE)
@@ -24,10 +31,7 @@ _FINE_GAIN_NAME_RE = re.compile(
     rf"(?:^|(?<=[\d_\-])){_FG}[_\-]?(?P<FG>{_NUM})(?=[_\-.]|s|$)",
     re.IGNORECASE,
 )
-_FINE_GAIN_TEXT_RE = re.compile(
-    r"\bfine[_\s-]*gain\b\s*[:=#-]?\s*(?P<FG>\d+(?:\.\d+)?)",
-    re.IGNORECASE,
-)
+
 
 
 class RunConfig(NamedTuple):
@@ -36,6 +40,9 @@ class RunConfig(NamedTuple):
     G:  int | float
     S:  int | float
     FG: int | float
+
+    def g_eff(self, fg_slope: Optional[float] = None) -> float:
+        return effective_gain(self.G, self.FG, D=self.D, fg_slope=fg_slope)
 
 
 def _to_number(token: str) -> int | float:
@@ -55,31 +62,18 @@ def parse_fine_gain(name: str) -> Optional[int | float]:
     m = _FINE_GAIN_NAME_RE.search(name)
     return _to_number(m.group("FG")) if m else None
 
-
-def parse_spe_fine_gain(source: Union[str, Path]) -> Optional[int | float]:
-    """
-    Extract fine gain from .Spe file contents or path if present in remarks/header.
-    Returns None if no fine gain entry is found.
-    """
-    p = Path(source)
-    try:
-        is_file = len(str(source)) < 4096 and p.is_file()
-    except OSError:                      # long text, not a path
-        is_file = False
-    text = p.read_text(encoding="utf-8", errors="ignore") if is_file else str(source)
-
-    m = _FINE_GAIN_TEXT_RE.search(text)
-    if not m:
-        return None
-    val = float(m.group("FG"))
-    return int(val) if val.is_integer() else val
-
-
-def effective_gain(G: float, FG: float = DEFAULT_FG) -> float:
-    """G_eff = G * f(FG) / f(0): the gain in units of the coarse gain at FG = 0."""
+def effective_gain(
+    G: float,
+    FG: float = DEFAULT_FG,
+    D: Optional[int] = None,
+    fg_slope: Optional[float] = None,
+) -> float:
+    """G_eff = G * (1 + fg_slope * FG) with slope specific for detector D."""
     if not 0 <= FG <= 10:
         raise ValueError(f"fine gain {FG} outside the knob range 0-10")
-    return G * (1.0 + FG_SLOPE * FG)
+    if fg_slope is None:
+        fg_slope = FG_SLOPES.get(D, DEFAULT_FG_SLOPE) if D is not None else DEFAULT_FG_SLOPE
+    return G * (1.0 + fg_slope * FG)
 
 
 def _parse_vgs(name: str):
@@ -94,7 +88,7 @@ def parse_filename(name: str):
     """
     Extract (V, G_eff, S) from a filename, with G_eff = effective_gain(G, FG).
     G_eff == G when FG = 0 or the name has no FG.
-
+    
     Returns
     -------
     (V, G_eff, S) : tuple of int/float, or None if the name does not match.
@@ -104,9 +98,11 @@ def parse_filename(name: str):
         return None
     V, G, S = vgs
     fg = parse_fine_gain(name)
-    return V, effective_gain(G, DEFAULT_FG if fg is None else fg), S
+    d = parse_detector(name)
+    return V, effective_gain(G, DEFAULT_FG if fg is None else fg, D=d), S
 
-def parse_run(name: str, spe_source: Optional[Union[str, Path]] = None) -> Optional[RunConfig]:
+
+def parse_run(name: str) -> Optional[RunConfig]:
     """
     Extract RunConfig(D, V, G, S, FG) from a filename (and optional .Spe text/path),
     or None if (V, G, S) does not match.
@@ -115,8 +111,6 @@ def parse_run(name: str, spe_source: Optional[Union[str, Path]] = None) -> Optio
     if vgs is None:
         return None
     fg = parse_fine_gain(name)
-    if fg is None and spe_source is not None:
-        fg = parse_spe_fine_gain(spe_source)
     if fg is None:
         fg = DEFAULT_FG
     return RunConfig(parse_detector(name), *vgs, FG=fg)      # G = coarse gain

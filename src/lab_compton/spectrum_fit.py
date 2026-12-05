@@ -91,14 +91,6 @@ class FitResult:
             return x_pk, np.nan
         return x_pk, float(np.sqrt(max(g_pk @ self.cov @ g_pk, 0.0)))
 
-    def centroid(self):
-        '''
-        Fit location parameter `mu` with symmetric HESSE error.
-        Note: for EMG, `mu` is the Gaussian core center, not the peak mode;
-        use `peak_position()` for the physical peak maximum.            
-        '''
-        return self.values["mu"], self.errors["mu"]
-    
     def _fwhm_and_gradient(self):
         '''
         FWHM and its gradient with respect to the fit parameters.

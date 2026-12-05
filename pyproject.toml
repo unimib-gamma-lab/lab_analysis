@@ -11,6 +11,9 @@ dependencies = [
     "matplotlib",
     "jupyterlab",
     "ipykernel",
+    "readme-md>=2018.11.23",
+    "pytest>=9.2.0",
+    "scikit-learn>=1.9.1",
 ]
 
 [build-system]

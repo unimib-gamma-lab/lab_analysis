@@ -13,11 +13,11 @@
 ```python
 from lab_compton.config import parse_filename, parse_run, parse_detector, effective_gain
 
-# Extract (V, G_eff, S) where G_eff = G * (1 + 0.2 * FG)
+# Extract (V, G_eff, S) where G_eff = G * (1 + fg_slope * FG)
 V, G_eff, S = parse_filename("D1_HV493_G200_FG1p25_SH0p5.Spe")
 
-# Extract RunConfig(D, V, G, S, FG) with G = coarse gain (reads FG from .Spe header if missing in filename)
-cfg = parse_run("D1_HV493_G200_SH0p5.Spe", spe_source="dati/D1_HV493_G200_SH0p5.Spe")
+# Extract RunConfig(D, V, G, S, FG) with G = coarse gain
+cfg = parse_run("D1_HV493_G200_FG1p25_SH0p5.Spe")
 ```
 
 ---
@@ -95,7 +95,6 @@ print(res.summary())
   * `val, err_lo, err_hi = res.param("mu", minos=True)` — returns `(value, lower_err <= 0, upper_err >= 0)` using MINOS if valid, otherwise symmetric HESSE.
 * **Peak position**:
   * `x_pk, x_pk_err = res.peak_position()` — **physical peak mode** ($\mu + \sigma\,\text{mode}_z$) with HESSE error propagated from the full covariance matrix; use this for energy calibration and resolution (corrects the shift between the Gaussian core $\mu$ and the true peak maximum in EMG).
-  * `mu, mu_err = res.centroid()` — fit location parameter `mu` with symmetric HESSE error.
 * **Width and resolution**:
   * `fw, fw_err = res.fwhm()` — FWHM in channels with symmetric HESSE error from the full covariance matrix.
   * `fw, fw_lo, fw_hi = res.fwhm_asym()` — asymmetric MINOS errors for `gauss`, symmetric HESSE errors for non-Gaussian models.
@@ -165,7 +164,7 @@ df = load_scan(
 )
 
 # 2A. Workflow A — Independent (G, V) grid scan
-results, summary = fit_groups(df, min_points=3)
+results, summary = fit_groups(df, min_points=4)
 best_1d = best_setting(summary, method="pmt")       # method: "pmt", "parabola" ("par"), or "data"
 
 surf = fit_surface(df, include_cross=False)         # 2D quadratic surface in (V, log10(G))
@@ -176,7 +175,7 @@ df_iso = load_scan("data/Optimization/Scintillator1_fixed_ch/", mu_ref=1600)
 curve = fit_curve(df_iso, model="pmt")              # model: "pmt" or "parabola"
 best_iso = best_setting(curve)
 
-# Inspect any FitResult object (curve or surf)
+# Inspect any ScanFitResult object (curve or surf)
 m = curve.minimum()             # dict with V_opt, V_err_lo, V_err_hi, R_opt, R_opt_err, chi2, ndof, in_range
 r_pred = curve.eval([800, 900]) # evaluate fitted curve (or surf.eval(G, V))
 ```
@@ -210,7 +209,7 @@ print_group_summary(summary)        # one line per (G, S) with PMT & parabola op
 print_summary_R_vs_G(df)            # resolution spread vs gain at fixed HV
 
 # 2. 1D resolution curves R(V)
-plot_scan(curve_pmt, res_par=curve_par, title="Iso-channel scan")  # single panel (or pass df + FitResults)
+plot_scan(curve_pmt, res_par=curve_par, title="Iso-channel scan")  # single panel (or pass df + ScanFitResults)
 fig, axes = plot_groups(results, summary, ncols=3)                 # grid of all (G, S) groups
 
 # 3. 2D maps over (G, S) or (G, V)
@@ -224,7 +223,7 @@ fig, ax = plot_mu_vs_V(df)          # 511 keV peak position vs HV
 ```
 
 ### Practical Tips
-* **Iso-channel scans**: `plot_scan(curve)` automatically detects when the first argument is a `FitResult` (`model="pmt"` or `"parabola"`) and overlays its curve and uncertainty band without extra arguments.
+* **Iso-channel scans**: `plot_scan(curve)` automatically detects when the first argument is a `ScanFitResult` (`model="pmt"` or `"parabola"`) and overlays its curve and uncertainty band without extra arguments.
 * **Headless execution**: `matplotlib` is only imported when a `plot_*` function is called, so text summaries (`print_group_summary`, `print_summary_R_vs_G`) work without a display backend.
 
 ---
@@ -276,3 +275,55 @@ _, curve_syst_win = curve_systematics(df_w, "fit_half_fwhm", model="pmt")
 * **`exclude` vs `exclude_models`**: pass `exclude={...}` to skip specific `.Spe` filenames (forwarded to `load_scan`), and `exclude_models=(...)` to omit specific lineshape models from `model_systematics`.
 * **Propagating total errors into curve fits**: `fit_curve` and `fit_groups` read the `"R_err"` column; if you want $R(V)$ parameter uncertainties to include systematics, pass `df_with_syst.assign(R_err=df_with_syst["R_tot_err"])`.
 * **Minimum variants**: files where fewer than 2 variants pass convergence and $D/\text{ndof}$ checks get `NaN` for that systematic source so a single surviving fit is never mistaken for zero systematic spread.
+
+---
+
+## 9. Linearity Utilities (`linearity_core.py`)
+
+Shared statistical and plotting utilities for pulser, oscilloscope, and MCA linearity analyses.
+
+```python
+from pathlib import Path
+from lab_compton.linearity_core import (
+    mca_centroid,
+    fit_linear_minuit,
+    fit_poly_gls,
+    inl_metrics,
+    plot_fit_with_pulls,
+)
+
+# 1. Two-channel MCA centroid with quantization floor sqrt(sigma_bin^2 + 1/12)
+ch_mean, sigma_ch, sigma_bin = mca_centroid(
+    df,
+    ch1_col="ch1",
+    n1_col="ch1_counts",
+    n2_col="ch2_counts",
+    ch2_col="ch2",
+)
+
+# 2. Linear fit y = m*x + q (1D effective errors or 2D m-dependent block covariance)
+res = fit_linear_minuit(
+    x, y, sy,
+    sx=0.0,                 # scalar/array x-error (ignored if cov_builder is provided)
+    cov_builder=None,       # optional callable(m) -> (N, N) covariance matrix
+    use_minos=False,
+)
+# res keys: 'm', 'm_err', 'q', 'q_err', 'chi2', 'ndof', 'chi2_red', 'p_value',
+#           'inl_pct', 'rms_pct', 'valid', 'pull', 'sigma_eff', 'cov_matrix', 'cov_inv'
+
+# 3. Cholesky-whitened polynomial GLS comparison (deg = 1, 2, 3)
+poly2 = fit_poly_gls(deg=2, x=x, y=y, sy=sy, sx=sx, cov_builder=None)
+
+# 4. Integral non-linearity (% full scale) and standardized two-panel figure
+inl_pct, rms_pct = inl_metrics(x, y)
+plot_fit_with_pulls(
+    x, y, sx, sy, res["m"], res["q"], res["pull"],
+    xlabel="Input", ylabel="Output", title="Linearity Fit",
+    info_text=f"INL = {inl_pct:.2f}%",
+    out_paths=[Path("linearity_fit.pdf")],
+)
+```
+
+### Practical Tips
+* **Woodbury GLS covariance**: pass `cov_builder` (from `linearity_analysis.make_block_cov_builder`) to marginalize correlated per-range oscilloscope DC gain tolerances without adding nuisance parameters to Minuit.
+* **Vectorized Monte Carlo INL**: `inl_metrics(x, y)` operates along `axis=-1`, accepting 2D arrays `(n_toys, n_points)` directly to simulate null INL distributions.
