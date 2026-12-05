@@ -103,7 +103,7 @@ def fit_all_combinations(ctx: dict, verbose_fits: bool = False) -> pd.DataFrame:
             })
             if verbose_fits:
                 print(f"  [{model:24s}] D/ndof={d_ndof:.2f}  R={100 * R:.3f}%")
-    df = pd.DataFrame(rows)
+        df = pd.DataFrame(rows)
         if not df.empty:
             df["delta_aic"] = df["aic"] - df.groupby("name")["aic"].transform("min")
     return df
