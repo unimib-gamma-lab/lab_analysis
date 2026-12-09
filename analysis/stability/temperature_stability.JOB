@@ -1,24 +1,162 @@
 SET_DETECTOR 1
 STOP
+
 SET_PRESET_CLEAR
-SET_PRESET_REAL 3600
-LOOP 43
-CLEAR
-START
-WAIT
-DESCRIBE_SAMPLE "XMas stability test - run ????"
-SAVE "C:[\path\]spectrum_????.SPE"
+SET_PRESET_REAL 300
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "5 minutes test - run ????"
+    SAVE "C:[\path\]spectrum5_????.SPE"
 END_LOOP
 
+SET_PRESET_CLEAR
+SET_PRESET_REAL 600
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "10 minutes test - run ????"
+    SAVE "C:[\path\]spectrum10_????.SPE"
+END_LOOP
 
+SET_PRESET_CLEAR
+SET_PRESET_REAL 900
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "15 minutes test - run ????"
+    SAVE "C:[\path\]spectrum15_????.SPE"
+END_LOOP
 
+SET_PRESET_CLEAR
+SET_PRESET_REAL 1200
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "20 minutes test - run ????"
+    SAVE "C:[\path\]spectrum20_????.SPE"
+END_LOOP
 
+SET_PRESET_CLEAR
+SET_PRESET_REAL 1500
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "25 minutes test - run ????"
+    SAVE "C:[\path\]spectrum25_????.SPE"
+END_LOOP
 
+SET_PRESET_CLEAR
+SET_PRESET_REAL 1800
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "30 minutes test - run ????"
+    SAVE "C:[\path\]spectrum30_????.SPE"
+END_LOOP
 
+SET_PRESET_CLEAR
+SET_PRESET_REAL 2100
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "35 minutes test - run ????"
+    SAVE "C:[\path\]spectrum35_????.SPE"
+END_LOOP
 
-Disabilita sospensione, ibernazione e aggiornamenti automatici con riavvio di Windows, e assicurati che il PC sia collegato alla rete elettrica (meglio se sotto UPS).
+SET_PRESET_CLEAR
+SET_PRESET_REAL 2400
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "40 minutes test - run ????"
+    SAVE "C:[\path\]spectrum40_????.SPE"
+END_LOOP
 
-Open Event Viewer > Windows Logs > System and look for events between 14:50 and 15:05 on 12/03/2026. Look specifically for USB device disconnects/resets (common with ORTEC MCBs when Windows USB Selective Suspend triggers), sleep/hibernation transitions, or an automatic Windows Update reboot.
-Verification: Any hardware disconnect, power state change, or OS reboot at ~14:56 is identified in the System log.
+SET_PRESET_CLEAR
+SET_PRESET_REAL 2700
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "45 minutes test - run ????"
+    SAVE "C:[\path\]spectrum45_????.SPE"
+END_LOOP
 
-In Windows, open Control Panel > Power Options > Change plan settings > Change advanced power settings, expand USB settings > USB selective suspend setting, and set it to Disabled (also disable Sleep/Hibernate on the PC). Keep MAESTRO's active detector buffer untouched while the job runs, as loading a spectrum into Detector 1 or clicking Stop in the GUI terminates a running .job.Verification: USB Selective Suspend and Sleep are both set to Disabled/Never before launching the remaining runs.
+SET_PRESET_CLEAR
+SET_PRESET_REAL 3000
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "50 minutes test - run ????"
+    SAVE "C:[\path\]spectrum50_????.SPE"
+END_LOOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 3300
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "55 minutes test - run ????"
+    SAVE "C:[\path\]spectrum55_????.SPE"
+END_LOOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 3600
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "60 minutes test - run ????"
+    SAVE "C:[\path\]spectrum60_????.SPE"
+END_LOOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 3900
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "65 minutes test - run ????"
+    SAVE "C:[\path\]spectrum65_????.SPE"
+END_LOOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 4200
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "70 minutes test - run ????"
+    SAVE "C:[\path\]spectrum70_????.SPE"
+END_LOOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 4500
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "75 minutes test - run ????"
+    SAVE "C:[\path\]spectrum75_????.SPE"
+END_LOOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 4800
+LOOP 10
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "80 minutes test - run ????"
+    SAVE "C:[\path\]spectrum80_????.SPE"
+END_LOOP
