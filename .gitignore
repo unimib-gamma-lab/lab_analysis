@@ -12,13 +12,25 @@ __pycache__/
 # OS / editor files
 .DS_Store
 Thumbs.db
-.vscode/
 .idea/
+.aider*
+
+# VS Code
+.vscode/*
+!.vscode/settings.json
+report/.vscode/*
+!report/.vscode/settings.json
 
 # LaTeX build files
-report/*.aux
-report/*.log
-report/*.out
-report/*.toc
-report/*.synctex.gz
-.aider*
+.build/
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc

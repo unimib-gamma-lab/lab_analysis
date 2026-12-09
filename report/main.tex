@@ -1,0 +1,72 @@
+\documentclass[11pt, a4paper, openany]{report}
+
+\input{packages.tex}
+
+\begin{document}
+\pagenumbering{roman}
+
+% --- Title Page ---
+\begin{titlepage}
+    \centering
+    \vspace*{0.5cm}
+
+    \IfFileExists{images/logo_unimib.png}{
+        \includegraphics[width=0.28\textwidth]{logo_unimib.png}\\[0.8cm]
+    }{
+        \vspace*{1.5cm}
+    }
+
+    {\Large\textsc{Universit\`a degli Studi di Milano-Bicocca}}\\[0.25cm]
+    {\large Dipartimento di Fisica ``Giuseppe Occhialini''}\\[0.15cm]
+    {\normalsize Corso di Laurea Magistrale in Fisica}\\[2.2cm]
+
+    \rule{\textwidth}{0.8pt}\\[0.4cm]
+    {\LARGE\bfseries Compton Scattering, Klein--Nishina Cross Section,\\[0.2cm]
+    and the Wu--Shaknov Experiment}\\[0.4cm]
+    \rule{\textwidth}{0.8pt}\\[0.6cm]
+
+    {\large Laboratory of Nuclear and Subnuclear Physics}\\[2.5cm]
+
+    \begin{minipage}[t]{0.48\textwidth}
+        \begin{flushleft}
+            \textbf{Supervisors:}\\
+            Prof.\ [CB]\\
+            Dr.\ [Lab Assistant Name]
+        \end{flushleft}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \begin{flushright}
+            \textbf{Authors:}\\
+            Alessandro Bomei\\
+            Federico Re\\
+            Arshia Kordi\\
+        \end{flushright}
+    \end{minipage}
+
+    \vfill
+    {\large Academic Year 2026/2027}
+\end{titlepage}
+
+% --- Front Matter ---
+\tableofcontents
+% \listoffigures
+% \listoftables
+\cleardoublepage
+
+% --- Main Chapters ---
+\pagenumbering{arabic}
+\clearpage\input{chapters/01_introduction}
+\clearpage\input{chapters/02_historical}
+\clearpage\input{chapters/03_optimization}
+\clearpage\input{chapters/04_compton}
+\clearpage\input{chapters/05_klein_nishina}
+\clearpage\input{chapters/06_wu_shaknov}
+\clearpage\input{chapters/07_conclusions}
+
+% --- Bibliography ---
+\clearpage
+\printbibliography[heading=bibintoc, title={References}]
+
+\end{document}
+

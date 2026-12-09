@@ -1,0 +1,95 @@
+% --- Encoding & Language ---
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{csquotes}
+
+% --- Page Geometry ---
+\usepackage[
+    a4paper,
+    top=2.5cm,
+    bottom=2.5cm,
+    left=2.5cm,
+    right=2.5cm,
+    headheight=14pt
+]{geometry}
+
+% --- Mathematics & Physics ---
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{bm}
+
+% Custom Dirac bra-ket notation
+\newcommand{\ket}[1]{\left|#1\right\rangle}
+\newcommand{\bra}[1]{\left\langle#1\right|}
+\newcommand{\braket}[2]{\left\langle#1\middle|#2\right\rangle}
+
+% Physics shortcuts for sources and detectors
+\newcommand{\Na}{^{22}\mathrm{Na}}
+\newcommand{\Cs}{^{137}\mathrm{Cs}}
+\newcommand{\Co}{^{60}\mathrm{Co}}
+\newcommand{\NaI}{\mathrm{NaI(Tl)}}
+
+% --- Units & Uncertainties (siunitx v3) ---
+\usepackage{siunitx}
+\DeclareSIUnit{\barn}{b}
+\sisetup{
+    separate-uncertainty = true,
+    per-mode = symbol,
+    range-phrase = --,
+    range-units = single
+}
+
+% --- Graphics & Floats ---
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage[font=small, labelfont=bf]{caption}
+\usepackage{subcaption}
+\usepackage{float}
+
+% --- Tables ---
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+
+% --- Colors ---
+\usepackage{xcolor}
+\definecolor{unimibred}{RGB}{165, 25, 49}
+\definecolor{linkblue}{RGB}{25, 75, 140}
+
+% --- Headers & Footers ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\fancypagestyle{plain}{
+    \fancyhf{}
+    \fancyfoot[C]{\small\thepage}
+    \renewcommand{\headrulewidth}{0pt}
+}
+
+% --- Bibliography (BibLaTeX + Biber) ---
+\usepackage[
+    backend=biber,
+    style=numeric-comp,
+    sorting=none,
+    maxbibnames=6
+]{biblatex}
+\addbibresource{references.bib}
+
+% --- Hyperlinks & Cross-References ---
+\usepackage[
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=linkblue,
+    urlcolor=linkblue
+]{hyperref}
+
+\renewcommand{\chapterautorefname}{Chapter}
+\renewcommand{\sectionautorefname}{Section}
+\renewcommand{\subsectionautorefname}{Section}
+\renewcommand{\figureautorefname}{Figure}
+\renewcommand{\tableautorefname}{Table}
+\renewcommand{\equationautorefname}{Equation}

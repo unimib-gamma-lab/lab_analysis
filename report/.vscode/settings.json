@@ -1,0 +1,12 @@
+{
+    "latex-workshop.latex.outDir": "%DIR%/.build",
+    "latex-workshop.view.pdf.viewer": "tab",
+    "latex-workshop.latex.autoBuild.run": "onFileChange",
+    "files.exclude": {
+        "**/.build": true
+    },
+    "[python]": {
+        "editor.defaultFormatter": "ms-python.black-formatter"
+    },
+    "editor.wordWrap": "on"
+}
