@@ -248,6 +248,7 @@ def fit_poly_gls(
     if ndof < 1:
         return None
 
+    #rescale x to [-1, 1] for numerical stability of Vandermonde matrix
     x_mid = 0.5 * (float(np.max(x)) + float(np.min(x)))
     x_scale = max(0.5 * (float(np.max(x)) - float(np.min(x))), 1e-12)
     u = (x - x_mid) / x_scale

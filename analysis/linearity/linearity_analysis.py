@@ -148,12 +148,16 @@ def make_block_cov_builder(
 ):
     """Return `cov_builder(deriv_y_x)` producing the (N, N) Woodbury GLS covariance matrix."""
     n = len(x)
+
+    # columns vector equal row vector for each range (1.0 if same range, 0.0 otherwise)
     same_x = (rx[:, None] == rx[None, :]).astype(float) if rx is not None else None
     same_y = (ry[:, None] == ry[None, :]).astype(float) if ry is not None else None
 
+    # scale factors for each point's range (1-sigma rectangular -> Gaussian)
     sx_scale = np.array([scale_sigma(r) for r in rx], dtype=float) if rx is not None else None
     sy_scale = np.array([scale_sigma(r) for r in ry], dtype=float) if ry is not None else None
 
+    #covariance contribution from shared per-range y-scale factors (b_r)
     By = (
         same_y * (sy_scale[:, None] * y[:, None]) * (sy_scale[None, :] * y[None, :])
         if ry is not None
