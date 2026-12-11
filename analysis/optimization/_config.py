@@ -45,7 +45,7 @@ SCINT_CONFIG = {
         "zero_channel_err": 0.0,
         "r_range": (par.R_MIN_511, par.R_MAX_511),
         "max_d_ndof": par.D_NDOF_MAX,
-        "exclude": set(),
+        "exclude": {"D0_HV550_G500FG3p50SH1"},
     },
     "Scintillator1_fixed_ch": {
         "mode": "fixed_channel",
