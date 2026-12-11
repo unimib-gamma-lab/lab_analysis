@@ -16,12 +16,11 @@ Statistical model:
     block covariance matrix runs whenever `verdict == "excess INL"` (or `--poly`).
 
 Outputs:
-  - `results/tables/linearity/linearity_summary.csv`
-  - `results/tables/linearity/linearity_range_scales.csv`
-  - `results/tables/linearity/linearity_poly_gls.csv`
-  - `results/figures/linearity/linearity_<test>.pdf` (+ `.png` with `--png`)
-  - `results/figures/linearity/poly_gls_<test>.pdf`
-  - `results/figures/linearity/linearity_overview.pdf`
+  - Global summaries in `results/tables/linearity/` (`linearity_summary.csv`,
+    `linearity_range_scales.csv`, `linearity_poly_gls.csv`) and
+    `results/figures/linearity/linearity_overview.pdf`
+  - Per-module tables and figures in `results/tables/linearity/<module>/` and
+    `results/figures/linearity/<module>/`
 
 Usage:
   python analysis/linearity/linearity_analysis.py
@@ -78,13 +77,13 @@ EXCLUDE = {
 }
 
 DATASETS = [
-    dict(device="MCA", file="MCA_linearity.csv", kind="mca"),
-    dict(device="CAEN (square)", file="CAEN_linearity.csv", kind="amp"),
-    dict(device="TISCA (square)", file="TISCA_linearity.csv", kind="amp"),
-    dict(device="CAEN (pulser)", file="CAEN_PULSER_LINEARITY.csv", kind="pulser"),
-    dict(device="TISCA (pulser)", file="TISCA_PULSER_LINEARITY.csv", kind="pulser"),
-    dict(device="PREAMP_CAEN", file="PREAMP_CAEN_linearity.csv", kind="pulser"),
-    dict(device="PREAMP_SILENA", file="PREAMP_SILENA_linearity.csv", kind="pulser"),
+    dict(device="MCA", module="mca", file="MCA_linearity.csv", kind="mca"),
+    dict(device="CAEN (square)", module="caen", file="CAEN_linearity.csv", kind="amp"),
+    dict(device="TISCA (square)", module="tisca", file="TISCA_linearity.csv", kind="amp"),
+    dict(device="CAEN (pulser)", module="caen", file="CAEN_PULSER_LINEARITY.csv", kind="pulser"),
+    dict(device="TISCA (pulser)", module="tisca", file="TISCA_PULSER_LINEARITY.csv", kind="pulser"),
+    dict(device="PREAMP_CAEN", module="preamp_caen", file="PREAMP_CAEN_linearity.csv", kind="pulser"),
+    dict(device="PREAMP_SILENA", module="preamp_silena", file="PREAMP_SILENA_linearity.csv", kind="pulser"),
 ]
 
 _IN_NOM = ("v_nom1 [mV]", "v_nom2 [mV]", "div_nom_v [mV]")
@@ -149,15 +148,12 @@ def make_block_cov_builder(
     """Return `cov_builder(deriv_y_x)` producing the (N, N) Woodbury GLS covariance matrix."""
     n = len(x)
 
-    # columns vector equal row vector for each range (1.0 if same range, 0.0 otherwise)
     same_x = (rx[:, None] == rx[None, :]).astype(float) if rx is not None else None
     same_y = (ry[:, None] == ry[None, :]).astype(float) if ry is not None else None
 
-    # scale factors for each point's range (1-sigma rectangular -> Gaussian)
     sx_scale = np.array([scale_sigma(r) for r in rx], dtype=float) if rx is not None else None
     sy_scale = np.array([scale_sigma(r) for r in ry], dtype=float) if ry is not None else None
 
-    #covariance contribution from shared per-range y-scale factors (b_r)
     By = (
         same_y * (sy_scale[:, None] * y[:, None]) * (sy_scale[None, :] * y[None, :])
         if ry is not None
@@ -346,7 +342,16 @@ def run_test(qx, qy, rng: np.random.Generator, n_toys: int, use_minos: bool) -> 
     )
 
 
-def run_poly_check(r: dict, xk: str, yk: str, title: str, tag: str, save_png: bool) -> list[dict]:
+def run_poly_check(
+    r: dict,
+    xk: str,
+    yk: str,
+    mod_dir: str,
+    title: str,
+    tag: str,
+    fig_dir: Path,
+    save_png: bool,
+) -> list[dict]:
     """Compare degree 1, 2, 3 GLS polynomials using the exact same block covariance."""
     x, y, sy, sx = r["x"], r["y"], r["sy"], r["sx"]
     cov_builder = r["fit"]["cov_builder"]
@@ -373,6 +378,7 @@ def run_poly_check(r: dict, xk: str, yk: str, title: str, tag: str, save_png: bo
 
         poly_rows.append(
             dict(
+                module=mod_dir,
                 test_name=title,
                 deg=deg,
                 chi2=f["chi2"],
@@ -392,7 +398,6 @@ def run_poly_check(r: dict, xk: str, yk: str, title: str, tag: str, save_png: bo
             )
         )
 
-    # Diagnostic plot comparing deg 1, 2, 3
     xlab, _ = LABELS[xk]
     ylab, yunit = LABELS[yk]
     xg = np.linspace(float(x.min()), float(x.max()), 300)
@@ -434,10 +439,11 @@ def run_poly_check(r: dict, xk: str, yk: str, title: str, tag: str, save_png: bo
     ax2.grid(alpha=0.3, linestyle="--")
     ax2.legend(loc="best", fontsize=8)
 
-    paths = [FIG_DIR / f"poly_gls_{tag}.pdf"]
+    paths = [fig_dir / f"poly_gls_{tag}.pdf"]
     if save_png:
-        paths.append(FIG_DIR / f"poly_gls_{tag}.png")
+        paths.append(fig_dir / f"poly_gls_{tag}.png")
     for p in paths:
+        p.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(p, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -445,6 +451,9 @@ def run_poly_check(r: dict, xk: str, yk: str, title: str, tag: str, save_png: bo
 
 
 def plot_overview(df: pd.DataFrame, save_png: bool) -> None:
+    if df.empty:
+        return
+
     fig, ax = plt.subplots(figsize=(9.5, max(4.5, 0.36 * len(df))))
     labels = [
         f"{r.device} [{r.gain}] {r.test}" + (" (clean)" if r.excl == "yes" else "")
@@ -468,6 +477,7 @@ def plot_overview(df: pd.DataFrame, save_png: bool) -> None:
     if save_png:
         paths.append(FIG_DIR / "linearity_overview.png")
     for p in paths:
+        p.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(p, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -495,6 +505,10 @@ def main() -> None:
         path = DATA_DIR / spec["file"]
         if not path.exists():
             continue
+
+        mod_dir = spec["module"]
+        mod_fig_dir = FIG_DIR / mod_dir
+        mod_fig_dir.mkdir(parents=True, exist_ok=True)
 
         has_bad = any(f == spec["file"] for (f, _) in EXCLUDE)
         test_list = list(BASE_TESTS[spec["kind"]])
@@ -540,9 +554,9 @@ def main() -> None:
                         f"$\\chi^2/\\mathrm{{ndof}} = {f['chi2']:.1f}/{f['ndof']}$ ($p = {f['p_value']:.3f}$)\n"
                         f"$\\mathrm{{INL}} = {r['inl']:.2f}\\%$ (95% null: ${r['null95']:.2f}\\%$)"
                     )
-                    fig_paths = [FIG_DIR / f"linearity_{tag}.pdf"]
+                    fig_paths = [mod_fig_dir / f"linearity_{tag}.pdf"]
                     if args.png:
-                        fig_paths.append(FIG_DIR / f"linearity_{tag}.png")
+                        fig_paths.append(mod_fig_dir / f"linearity_{tag}.png")
 
                     plot_fit_with_pulls(
                         xa,
@@ -563,11 +577,14 @@ def main() -> None:
                     )
 
                     if verdict == "excess INL" or args.poly:
-                        poly_all.extend(run_poly_check(r, xk, yk, title, tag, args.png))
+                        poly_all.extend(
+                            run_poly_check(r, xk, yk, mod_dir, title, tag, mod_fig_dir, args.png)
+                        )
 
                     max_sc = 100.0 * max(abs(v) for v in nuis.values()) if nuis else np.nan
                     row = dict(
                         device=spec["device"],
+                        module=mod_dir,
                         gain=gain,
                         test=f"{yk} vs {xk}",
                         excl="yes" if apply_ex else ("no" if has_bad else "-"),
@@ -597,6 +614,7 @@ def main() -> None:
                         scales.append(
                             dict(
                                 device=spec["device"],
+                                module=mod_dir,
                                 gain=gain,
                                 test=f"{yk} vs {xk}",
                                 excl="yes" if apply_ex else ("no" if has_bad else "-"),
@@ -607,17 +625,40 @@ def main() -> None:
                         )
 
     df = pd.DataFrame(rows)
+    df_scales = pd.DataFrame(scales)
+    df_poly = pd.DataFrame(poly_all)
+
+    # Global summary tables
     df.to_csv(TAB_DIR / "linearity_summary.csv", index=False)
-    if scales:
-        pd.DataFrame(scales).to_csv(TAB_DIR / "linearity_range_scales.csv", index=False)
-    if poly_all:
-        pd.DataFrame(poly_all).to_csv(TAB_DIR / "linearity_poly_gls.csv", index=False)
+    if not df_scales.empty:
+        df_scales.to_csv(TAB_DIR / "linearity_range_scales.csv", index=False)
+    if not df_poly.empty:
+        df_poly.to_csv(TAB_DIR / "linearity_poly_gls.csv", index=False)
+
+    # Per-module tables
+    if not df.empty:
+        for mod_dir, sub_df in df.groupby("module", sort=False):
+            mod_tab_dir = TAB_DIR / str(mod_dir)
+            mod_tab_dir.mkdir(parents=True, exist_ok=True)
+            sub_df.to_csv(mod_tab_dir / f"{mod_dir}_linearity_summary.csv", index=False)
+
+            if not df_scales.empty:
+                sub_sc = df_scales[df_scales["module"] == mod_dir]
+                if not sub_sc.empty:
+                    sub_sc.to_csv(mod_tab_dir / f"{mod_dir}_linearity_range_scales.csv", index=False)
+
+            if not df_poly.empty:
+                sub_pl = df_poly[df_poly["module"] == mod_dir]
+                if not sub_pl.empty:
+                    sub_pl.to_csv(mod_tab_dir / f"{mod_dir}_linearity_poly_gls.csv", index=False)
 
     plot_overview(df[df["excl"] != "no"], args.png)
 
     pd.set_option("display.width", 240, "display.max_columns", 30)
     print(f"\nLEVELS_PER_DIV: {LEVELS_PER_DIV} | Toys: {args.toys}")
     print(df.round(4).to_string(index=False))
+    print(f"\nSaved global tables to: {TAB_DIR}")
+    print(f"Saved per-module tables and figures under: {TAB_DIR}/<module>/ and {FIG_DIR}/<module>/")
 
     print("\nFlagged single-point anomalies:")
     for (fn, row), (col, reason) in EXCLUDE.items():

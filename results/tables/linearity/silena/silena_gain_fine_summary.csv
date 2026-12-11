@@ -1,0 +1,2 @@
+device,module,gain,n_points,sigma_fg,sigma_eff_mean,m,m_err,err_m_birge,q,q_err,q_coarse_pred,q_rel_diff_pct,m_over_G,frac_step_pct,chi2,ndof,chi2_red,p_value,INL_pct,RMS_pct,null95_pct,p_INL,verdict
+SILENA,silena,4,21,0.01,1.181808508446074,114.5985529895666,0.08517882497592323,,452.32080173622677,0.4978901593449637,,,28.64963824739165,,203.18555408947543,19,10.693976531025022,7.9080483334707e-33,0.6836933658713304,0.336434542793286,0.29805225515177897,0.0,excess INL

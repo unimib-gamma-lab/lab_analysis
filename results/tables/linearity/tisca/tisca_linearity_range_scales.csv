@@ -1,0 +1,105 @@
+device,module,gain,test,excl,range,bound_pct,delta_pct
+TISCA (square),tisca,4+0,out vs in,-,in@100,2.9999999999999996,-5.437206105558517
+TISCA (square),tisca,4+0,out vs in,-,in@20,2.9999999999999996,4.00276237018604
+TISCA (square),tisca,4+0,out vs in,-,in@200,2.9999999999999996,-0.16134475782102292
+TISCA (square),tisca,4+0,out vs in,-,in@50,2.9999999999999996,-6.338389313474485
+TISCA (square),tisca,4+0,out vs in,-,in@500,2.9999999999999996,7.934176578397232
+TISCA (square),tisca,4+0,out vs in,-,out@1000,2.9999999999999996,9.554168397798367
+TISCA (square),tisca,4+0,out vs in,-,out@200,2.9999999999999996,-5.807085053921941
+TISCA (square),tisca,4+0,out vs in,-,out@2000,2.9999999999999996,6.526004756326374
+TISCA (square),tisca,4+0,out vs in,-,out@500,2.9999999999999996,6.5546355898083695
+TISCA (pulser),tisca,4 + 0,out vs in,yes,in@100,2.9999999999999996,-1.775782605009544
+TISCA (pulser),tisca,4 + 0,out vs in,yes,in@200,2.9999999999999996,-1.4364619207263738
+TISCA (pulser),tisca,4 + 0,out vs in,yes,in@5,2.9999999999999996,-0.11973689599121112
+TISCA (pulser),tisca,4 + 0,out vs in,yes,in@50,2.9999999999999996,0.7271561364351316
+TISCA (pulser),tisca,4 + 0,out vs in,yes,in@500,2.9999999999999996,2.604825231634728
+TISCA (pulser),tisca,4 + 0,out vs in,yes,out@1000,2.9999999999999996,-0.46473816536886986
+TISCA (pulser),tisca,4 + 0,out vs in,yes,out@20,2.9999999999999996,0.12167273987605902
+TISCA (pulser),tisca,4 + 0,out vs in,yes,out@200,2.9999999999999996,-0.7177469736340976
+TISCA (pulser),tisca,4 + 0,out vs in,yes,out@2000,2.9999999999999996,1.3881165803763262
+TISCA (pulser),tisca,4 + 0,ch vs in,yes,in@100,2.9999999999999996,-0.44826794503558975
+TISCA (pulser),tisca,4 + 0,ch vs in,yes,in@200,2.9999999999999996,-1.23646404902366
+TISCA (pulser),tisca,4 + 0,ch vs in,yes,in@5,2.9999999999999996,-0.44665912525837803
+TISCA (pulser),tisca,4 + 0,ch vs in,yes,in@50,2.9999999999999996,0.16136949036641582
+TISCA (pulser),tisca,4 + 0,ch vs in,yes,in@500,2.9999999999999996,1.9700216296656108
+TISCA (pulser),tisca,4 + 0,ch vs out,yes,out@1000,2.9999999999999996,0.4407594979095019
+TISCA (pulser),tisca,4 + 0,ch vs out,yes,out@20,2.9999999999999996,-0.30928446949240646
+TISCA (pulser),tisca,4 + 0,ch vs out,yes,out@200,2.9999999999999996,-1.2859344666429429
+TISCA (pulser),tisca,4 + 0,ch vs out,yes,out@2000,2.9999999999999996,0.769218197196283
+TISCA (pulser),tisca,4 + 0,ch vs out,yes,out@500,2.9999999999999996,0.38524132085377183
+TISCA (pulser),tisca,4 + 0,in vs dial,yes,in@100,2.9999999999999996,0.017013180507597488
+TISCA (pulser),tisca,4 + 0,in vs dial,yes,in@200,2.9999999999999996,-1.4179071947370694
+TISCA (pulser),tisca,4 + 0,in vs dial,yes,in@5,2.9999999999999996,-0.72970576185869
+TISCA (pulser),tisca,4 + 0,in vs dial,yes,in@50,2.9999999999999996,1.6625797934907667
+TISCA (pulser),tisca,4 + 0,in vs dial,yes,in@500,2.9999999999999996,1.5809827053600563
+TISCA (pulser),tisca,4 + 0,out vs dial,yes,out@1000,2.9999999999999996,0.3785329360339029
+TISCA (pulser),tisca,4 + 0,out vs dial,yes,out@20,2.9999999999999996,-0.7647965269734485
+TISCA (pulser),tisca,4 + 0,out vs dial,yes,out@200,2.9999999999999996,0.04120652750830439
+TISCA (pulser),tisca,4 + 0,out vs dial,yes,out@2000,2.9999999999999996,0.20061802610223767
+TISCA (pulser),tisca,4 + 0,out vs dial,yes,out@500,2.9999999999999996,0.887367808004347
+TISCA (pulser),tisca,8 + 0,out vs in,yes,in@100,2.9999999999999996,1.1580603301184418
+TISCA (pulser),tisca,8 + 0,out vs in,yes,in@20,2.9999999999999996,-0.03187261964975202
+TISCA (pulser),tisca,8 + 0,out vs in,yes,in@50,2.9999999999999996,-1.1261877104135831
+TISCA (pulser),tisca,8 + 0,out vs in,yes,out@1000,2.9999999999999996,-0.7600403496091425
+TISCA (pulser),tisca,8 + 0,out vs in,yes,out@2000,2.9999999999999996,0.7666925802856892
+TISCA (pulser),tisca,8 + 0,out vs in,yes,out@500,2.9999999999999996,0.03262757670789096
+TISCA (pulser),tisca,8 + 0,ch vs in,yes,in@100,2.9999999999999996,2.4511401566743936
+TISCA (pulser),tisca,8 + 0,ch vs in,yes,in@20,2.9999999999999996,-2.5239970241657907
+TISCA (pulser),tisca,8 + 0,ch vs in,yes,in@50,2.9999999999999996,0.07285688441643512
+TISCA (pulser),tisca,8 + 0,ch vs out,yes,out@1000,2.9999999999999996,0.15572965774847863
+TISCA (pulser),tisca,8 + 0,ch vs out,yes,out@2000,2.9999999999999996,0.6538027876595153
+TISCA (pulser),tisca,8 + 0,ch vs out,yes,out@500,2.9999999999999996,-0.8095324474042984
+TISCA (pulser),tisca,8 + 0,in vs dial,yes,in@100,2.9999999999999996,1.4824972632306603
+TISCA (pulser),tisca,8 + 0,in vs dial,yes,in@20,2.9999999999999996,-1.2065294836823113
+TISCA (pulser),tisca,8 + 0,in vs dial,yes,in@50,2.9999999999999996,-0.23149482399941176
+TISCA (pulser),tisca,8 + 0,out vs dial,yes,out@1000,2.9999999999999996,0.23740175540852582
+TISCA (pulser),tisca,8 + 0,out vs dial,yes,out@2000,2.9999999999999996,1.6861837059881868
+TISCA (pulser),tisca,8 + 0,out vs dial,yes,out@500,2.9999999999999996,-1.7996457431514623
+TISCA (pulser),tisca,4 + 0,out vs in,no,in@100,2.9999999999999996,-2.905705765076282
+TISCA (pulser),tisca,4 + 0,out vs in,no,in@200,2.9999999999999996,-2.04964340342445
+TISCA (pulser),tisca,4 + 0,out vs in,no,in@5,2.9999999999999996,0.1425441363450008
+TISCA (pulser),tisca,4 + 0,out vs in,no,in@50,2.9999999999999996,2.540385923525707
+TISCA (pulser),tisca,4 + 0,out vs in,no,in@500,2.9999999999999996,2.272419097609664
+TISCA (pulser),tisca,4 + 0,out vs in,no,out@1000,2.9999999999999996,-5.198002468544019
+TISCA (pulser),tisca,4 + 0,out vs in,no,out@20,2.9999999999999996,-0.13919743763102477
+TISCA (pulser),tisca,4 + 0,out vs in,no,out@200,2.9999999999999996,-2.4096833986534834
+TISCA (pulser),tisca,4 + 0,out vs in,no,out@2000,2.9999999999999996,-2.915482602014876
+TISCA (pulser),tisca,4 + 0,out vs in,no,out@500,2.9999999999999996,13.343784379354789
+TISCA (pulser),tisca,4 + 0,ch vs in,no,in@100,2.9999999999999996,-11.839042328494015
+TISCA (pulser),tisca,4 + 0,ch vs in,no,in@200,2.9999999999999996,-5.043952246335342
+TISCA (pulser),tisca,4 + 0,ch vs in,no,in@5,2.9999999999999996,19.27608887304763
+TISCA (pulser),tisca,4 + 0,ch vs in,no,in@50,2.9999999999999996,-0.4439773985325134
+TISCA (pulser),tisca,4 + 0,ch vs in,no,in@500,2.9999999999999996,-1.949117251269083
+TISCA (pulser),tisca,4 + 0,ch vs out,no,out@1000,2.9999999999999996,0.4407594979095019
+TISCA (pulser),tisca,4 + 0,ch vs out,no,out@20,2.9999999999999996,-0.30928446949240646
+TISCA (pulser),tisca,4 + 0,ch vs out,no,out@200,2.9999999999999996,-1.2859344666429429
+TISCA (pulser),tisca,4 + 0,ch vs out,no,out@2000,2.9999999999999996,0.769218197196283
+TISCA (pulser),tisca,4 + 0,ch vs out,no,out@500,2.9999999999999996,0.38524132085377183
+TISCA (pulser),tisca,4 + 0,in vs dial,no,in@100,2.9999999999999996,17.988493133460413
+TISCA (pulser),tisca,4 + 0,in vs dial,no,in@200,2.9999999999999996,23.68207806209093
+TISCA (pulser),tisca,4 + 0,in vs dial,no,in@5,2.9999999999999996,10.390524296646898
+TISCA (pulser),tisca,4 + 0,in vs dial,no,in@50,2.9999999999999996,24.413431171944556
+TISCA (pulser),tisca,4 + 0,in vs dial,no,in@500,2.9999999999999996,25.957826513903974
+TISCA (pulser),tisca,4 + 0,out vs dial,no,out@1000,2.9999999999999996,0.3785329360339029
+TISCA (pulser),tisca,4 + 0,out vs dial,no,out@20,2.9999999999999996,-0.7647965269734485
+TISCA (pulser),tisca,4 + 0,out vs dial,no,out@200,2.9999999999999996,0.04120652750830439
+TISCA (pulser),tisca,4 + 0,out vs dial,no,out@2000,2.9999999999999996,0.20061802610223767
+TISCA (pulser),tisca,4 + 0,out vs dial,no,out@500,2.9999999999999996,0.887367808004347
+TISCA (pulser),tisca,8 + 0,out vs in,no,in@100,2.9999999999999996,1.1580603301184418
+TISCA (pulser),tisca,8 + 0,out vs in,no,in@20,2.9999999999999996,-0.03187261964975202
+TISCA (pulser),tisca,8 + 0,out vs in,no,in@50,2.9999999999999996,-1.1261877104135831
+TISCA (pulser),tisca,8 + 0,out vs in,no,out@1000,2.9999999999999996,-0.7600403496091425
+TISCA (pulser),tisca,8 + 0,out vs in,no,out@2000,2.9999999999999996,0.7666925802856892
+TISCA (pulser),tisca,8 + 0,out vs in,no,out@500,2.9999999999999996,0.03262757670789096
+TISCA (pulser),tisca,8 + 0,ch vs in,no,in@100,2.9999999999999996,2.4511401566743936
+TISCA (pulser),tisca,8 + 0,ch vs in,no,in@20,2.9999999999999996,-2.5239970241657907
+TISCA (pulser),tisca,8 + 0,ch vs in,no,in@50,2.9999999999999996,0.07285688441643512
+TISCA (pulser),tisca,8 + 0,ch vs out,no,out@1000,2.9999999999999996,0.15572965774847863
+TISCA (pulser),tisca,8 + 0,ch vs out,no,out@2000,2.9999999999999996,0.6538027876595153
+TISCA (pulser),tisca,8 + 0,ch vs out,no,out@500,2.9999999999999996,-0.8095324474042984
+TISCA (pulser),tisca,8 + 0,in vs dial,no,in@100,2.9999999999999996,1.4824972632306603
+TISCA (pulser),tisca,8 + 0,in vs dial,no,in@20,2.9999999999999996,-1.2065294836823113
+TISCA (pulser),tisca,8 + 0,in vs dial,no,in@50,2.9999999999999996,-0.23149482399941176
+TISCA (pulser),tisca,8 + 0,out vs dial,no,out@1000,2.9999999999999996,0.23740175540852582
+TISCA (pulser),tisca,8 + 0,out vs dial,no,out@2000,2.9999999999999996,1.6861837059881868
+TISCA (pulser),tisca,8 + 0,out vs dial,no,out@500,2.9999999999999996,-1.7996457431514623
