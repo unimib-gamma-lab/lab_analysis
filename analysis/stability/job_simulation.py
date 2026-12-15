@@ -194,10 +194,15 @@ def interactive_mode() -> None:
 
     start_dt = parse_datetime(s_date, s_time)
     end_dt = parse_datetime(e_date, e_time)
-    get_window_seconds(start_dt, end_dt)
+    total_s = get_window_seconds(start_dt, end_dt)
+    print(f"\n-> Available window: {format_duration(total_s).strip()}\n")
 
     delay_min = float(input("Initial delay before first spectrum in MINUTES [0]: ").strip() or "0")
     initial_delay_s = max(0, round(delay_min * 60.0))
+    if initial_delay_s >= total_s:
+        raise ValueError("Initial delay must be shorter than the total available window.")
+    if initial_delay_s > 0:
+        print(f"-> Net window after initial delay: {format_duration(total_s - initial_delay_s).strip()}")
 
     preset_type = input("Preset type (REAL or LIVE) [REAL]: ").strip().upper() or "REAL"
     if preset_type not in ("REAL", "LIVE"):
@@ -210,10 +215,11 @@ def interactive_mode() -> None:
     n_phases = int(input("How many phases do you want to configure? [2]: ").strip() or "2")
     phases = []
     phase_names = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    remaining_s = total_s - initial_delay_s
 
     for i in range(n_phases):
         p_name = phase_names[i] if i < len(phase_names) else f"P{i + 1}"
-        print(f"\n--- Phase {p_name} ---")
+        print(f"\n--- Phase {p_name} (Remaining: {format_duration(remaining_s).strip()}) ---")
         cap_min = float(input("  Spectrum capture duration in MINUTES [15]: ").strip() or "15")
         eff_cap_min = cap_min / (1.0 - dt / 100.0) if (preset_type == "LIVE" and dt < 99.0) else cap_min
 
@@ -242,10 +248,15 @@ def interactive_mode() -> None:
             if dur_input.lower() == "auto":
                 phase_cfg["loops"] = "auto"
             else:
-                phase_cfg["duration_h"] = float(dur_input)
+                dur_h = float(dur_input)
+                phase_cfg["duration_h"] = dur_h
+                loops_used = math.floor((dur_h * 3600.0) / (total_cycle_min * 60.0))
+                remaining_s = max(0.0, remaining_s - loops_used * total_cycle_min * 60.0)
         else:
             dur_h = float(input("  Phase duration in HOURS [48]: ").strip() or "48")
             phase_cfg["duration_h"] = dur_h
+            loops_used = math.floor((dur_h * 3600.0) / (total_cycle_min * 60.0))
+            remaining_s = max(0.0, remaining_s - loops_used * total_cycle_min * 60.0)
 
         phases.append(phase_cfg)
 
