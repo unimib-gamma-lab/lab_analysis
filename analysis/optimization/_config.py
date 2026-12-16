@@ -71,6 +71,30 @@ SCINT_CONFIG = {
         "max_d_ndof": par.D_NDOF_MAX,
         "exclude": set(),
     },
+    "Scintillator1_sh_time_SINGLEPEAK": {
+        "mode": "fixed_channel",
+        "mu_target": 1500.0,
+        "mu_tol": 80.0,
+        "dead_max": 10.0,
+        "min_channel": 40,
+        "zero_channel": 0.0,
+        "zero_channel_err": 0.0,
+        "r_range": (par.R_MIN_511, par.R_MAX_511),
+        "max_d_ndof": par.D_NDOF_MAX,
+        "exclude": set(),
+    },
+        "Scintillator0_sh_time": {
+        "mode": "fixed_channel",
+        "mu_target": 900,
+        "mu_tol": 80.0,
+        "dead_max": 10.0,
+        "min_channel": 40,
+        "zero_channel": 0.0,
+        "zero_channel_err": 0.0,
+        "r_range": (par.R_MIN_511, par.R_MAX_511),
+        "max_d_ndof": par.D_NDOF_MAX,
+        "exclude": set(),
+    },
 }
 
 
