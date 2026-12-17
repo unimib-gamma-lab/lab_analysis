@@ -1,0 +1,23 @@
+SET_DETECTOR 1
+STOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 900
+LOOP 192
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "phase A 15 minutes - run ???"
+    SAVE "C:\User\Compton_1_202627\job_data\winter_measurements\spectrumA15_???.SPE"
+END_LOOP
+
+SET_PRESET_CLEAR
+SET_PRESET_REAL 900
+LOOP 332
+    CLEAR
+    START
+    WAIT
+    DESCRIBE_SAMPLE "phase B 15 minutes - run ???"
+    SAVE "C:\User\Compton_1_202627\job_data\winter_measurements\spectrumB15_???.SPE"
+    WAIT 2700
+END_LOOP
