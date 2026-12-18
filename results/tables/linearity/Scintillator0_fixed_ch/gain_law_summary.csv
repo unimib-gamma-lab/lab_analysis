@@ -1,0 +1,2 @@
+scint,shaping_group,n_points,n_outliers_rejected,fix_beta,zero_channel,zero_channel_err,c,c_err,c_err_birge,alpha,alpha_err,alpha_err_birge,beta,beta_err,beta_err_birge,chi2,ndof,chi2_ndof,p_value,birge_scale,std_log,spearman_rho,spearman_p,alpha_lin_sub,beta_lin_sub
+Scintillator0_fixed_ch,S=1,4,7,True,0.0,0.0,-41.22697041618454,0.10892370016526451,1.069878198676225,6.480418617600848,0.01615261835052939,0.15865540923186425,1.0,0.0,0.0,192.95405030217842,2,96.47702515108921,1.260550782805188e-42,9.822271893563586,0.07447598204811716,-0.39999999999999997,0.6,,
